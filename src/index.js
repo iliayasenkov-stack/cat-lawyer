@@ -57,9 +57,9 @@ async function adminCookie(env){
 async function aiText(e,messages,max_tokens=420){
   if(!e.ai)throw new Error("AI binding missing");
   const models=[
-    "@cf/zai-org/glm-5.3",
     "@cf/google/gemma-4-26b-a4b-it",
-    "@cf/qwen/qwen3.8-27b"
+    "@cf/qwen/qwen3.8-27b",
+    "@cf/zai-org/glm-5.3"
   ];
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),18000);
