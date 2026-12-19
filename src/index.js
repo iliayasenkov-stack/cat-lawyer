@@ -57,36 +57,26 @@ async function adminCookie(env){
 async function aiText(e,messages,max_tokens=420){
   if(!e.ai)throw new Error("AI binding missing");
   const models=[
-    "@cf/qwen/qwen3.8-27b",
-    "@cf/openai/gpt-oss-20b",
-    "@cf/google/gemma-4-26b-a4b-it"
+    {id:"@cf/qwen/qwen3.8-27b",options:{reasoning_effort:"low",chat_template_kwargs:{enable_thinking:false}}},
+    {id:"@cf/openai/gpt-oss-20b",options:{reasoning_effort:"low"}},
+    {id:"@cf/google/gemma-4-26b-a4b-it",options:{chat_template_kwargs:{enable_thinking:false}}}
   ];
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),18000);
-  try{
-    let lastErr;
-    const prompt=messages.map(x=>String(x?.content||"")).filter(Boolean).join("\n\n");
-    for(const model of models){
-      for(const input of [
-        {messages,max_tokens,temperature:.45,reasoning_effort:"low",chat_template_kwargs:{enable_thinking:false}},
-        {prompt,max_tokens,temperature:.45,reasoning_effort:"low",chat_template_kwargs:{enable_thinking:false}}
-      ]){
-        try{
-          const out=await e.ai.run(model,input);
-          const response=typeof out==="string"?out:(out?.response||out?.result?.response||out?.choices?.[0]?.message?.content||out?.result?.choices?.[0]?.message?.content||out?.output_text||out?.result?.output_text||"");
-          if(response&&String(response).trim())return String(response).trim();
-          lastErr=new Error(model+" returned an empty response");
-        }catch(err){lastErr=err}
-      }
-    }
-    throw lastErr||new Error("Workers AI returned an empty response");
-  }catch(err){
-    if(err?.name==="AbortError")throw new Error("Workers AI request timed out");
-    throw err;
-  }finally{
-    clearTimeout(timer);
+  let lastErr;
+  for(const model of models){
+    let timer;
+    try{
+      const input={messages,max_tokens,temperature:.35,...model.options};
+      const call=e.ai.run(model.id,input);
+      const out=await Promise.race([call,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(model.id+" timed out")),8000)})]);
+      clearTimeout(timer);
+      const response=typeof out==="string"?out:(out?.response||out?.result?.response||out?.choices?.[0]?.message?.content||out?.result?.choices?.[0]?.message?.content||out?.output_text||out?.result?.output_text||"");
+      if(response&&String(response).trim())return String(response).trim();
+      lastErr=new Error(model.id+" returned an empty response");
+    }catch(err){clearTimeout(timer);lastErr=err;console.warn("Workers AI model failed",model.id,err)}
   }
+  throw lastErr||new Error("Workers AI returned an empty response");
 }
+
 function validateAiReply(question,reply){
   const q=String(question||"").toLowerCase(),r=String(reply||"").toLowerCase();
   if(/(?:Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�)/.test(r))return false;
