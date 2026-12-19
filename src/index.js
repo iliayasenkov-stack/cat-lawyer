@@ -253,8 +253,8 @@ async function api(r,e){
     }
     if(p==="/api/plan"&&r.method==="POST"){
       const u=await userFor(r,e);if(!u)return json({error:"Требуется вход."},401);
-      const plan=String((await r.json()).plan||"").trim(),allowed=["Базовый","Расширенный","Максимальный"];
-      if(!allowed.includes(plan))return json({error:"Неизвестный тариф."},400);
+      const plan=String((await r.json()).plan||"").trim();
+      if(plan!=="Базовый")return json({error:"Платные тарифы пока нельзя активировать: подключение и подтверждение оплаты ещё не настроены."},409);
       await e.DB.prepare("UPDATE cl_auth_users SET plan=? WHERE id=?").bind(plan,u.id).run();return json({plan});
     }
     if(p==="/api/reviews"&&r.method==="GET"){
