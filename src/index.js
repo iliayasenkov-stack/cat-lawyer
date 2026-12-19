@@ -132,14 +132,15 @@ async function aiText(e,messages,max_tokens=420){
 }
 
 function validateAiReply(question,reply){
-  const q=String(question||"").toLowerCase(),r=String(reply||"").toLowerCase();
+  const q=String(question||'').toLowerCase(),r=String(reply||'').toLowerCase();
   if(/(?:Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�)/.test(r))return false;
   const consumerReturn=/(вернуть|возврат|обмен).*(товар|покуп|магазин)|((товар|покуп|магазин).*(вернуть|возврат|обмен))/.test(q);
-  if(consumerReturn && /(?:вернуть|возврат|обмен)[^\n]{0,160}7\s*дн|7\s*дн[^\n]{0,160}(?:вернуть|возврат|обмен)/.test(r))return false;
-  if(consumerReturn){
+  const distancePurchase=/(дистанц|интернет|онлайн|через сайт|маркетплейс|доставк|курьер)/.test(q);
+  const offlinePurchase=!distancePurchase&&/(обычн.{0,20}магазин|торгов.{0,12}зал|купил.{0,40}в магазин|покуп.{0,40}в магазин|приобр.{0,40}в магазин|розничн.{0,20}магазин)/.test(q);
+  if(consumerReturn&&offlinePurchase){
     if(/(?:вернуть|возврат|обмен)[^\n]{0,160}7\s*дн|7\s*дн[^\n]{0,160}(?:вернуть|возврат|обмен)/.test(r))return false;
     const ordinaryQuality=/исправн|надлежащего качества/.test(r);
-    if(ordinaryQuality && (!/14\s*дн|четырнадцат\w*\s+дн/.test(r) || !/обмен/.test(r) || !/(не был[аио]? в употреблении|не использовал[аои]?сь|товарн\w* вид)/.test(r) || !/(аналогичн\w* товар|подходящ\w* товар)/.test(r)))return false;
+    if(ordinaryQuality&&(!/14\s*дн|четырнадцат\w*\s+дн/.test(r)||!/обмен/.test(r)||!/(не был[аио]? в употреблении|не использовал[аои]?сь|товарн\w* вид)/.test(r)||!/(аналогичн\w* товар|подходящ\w* товар)/.test(r)))return false;
     if(/исправн\w* товар[\s\S]{0,100}(?:нельзя вернуть|не подлежит возврату)/.test(r))return false;
   }
   if(/федеральн(?:ый|ого) закон[^\n]{0,100}329-фз/.test(r))return false;
