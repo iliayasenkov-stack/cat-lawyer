@@ -135,6 +135,18 @@ async function aiText(e,messages,max_tokens=420){
   throw lastErr||new Error("Workers AI returned an empty response");
 }
 
+async function independentReviewText(e,messages,max_tokens=500){
+  if(!e.ai)throw new Error("AI binding missing");
+  let timer;
+  try{
+    const call=e.ai.run("@cf/openai/gpt-oss-20b",{messages,max_tokens,temperature:.1,reasoning_effort:"low"});
+    const out=await Promise.race([call,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error("GPT-OSS legal review timed out")),7500)})]);
+    const response=typeof out==="string"?out:(out?.response||out?.result?.response||out?.choices?.[0]?.message?.content||out?.result?.choices?.[0]?.message?.content||out?.output_text||out?.result?.output_text||"");
+    if(!String(response||"").trim())throw new Error("GPT-OSS legal review returned an empty response");
+    return String(response).trim();
+  }finally{clearTimeout(timer)}
+}
+
 function validateAiReply(question,reply){
   const q=String(question||'').toLowerCase(),r=String(reply||'').toLowerCase();
   if(/(?:Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�)/.test(r))return false;
@@ -642,7 +654,7 @@ async function api(r,e){
           const ci=Number(item.correct);if(!Number.isInteger(ci)||ci<0||ci>3)throw new Error("MCQ correct answer index must be 0..3");item.correct=ci;
         }
         if(type==="case"&&(!item.client||!Array.isArray(item.client.documents)||!item.client.documents.length))throw new Error("Case lesson must include client documents");
-        const audit=await aiText(e,[{role:"system",content:"Проверь учебное задание как строгий редактор юридического экзамена. Верни только JSON: {ok:boolean,issues:string[],fix:string}. Считай ошибкой выдуманную статью, неверное правило, слишком однозначный вывод без фактов, повторяющуюся подсказку в вариантах или вариант ответа, который заметно длиннее/детальнее остальных и поэтому выдаёт правильный ответ. Для mcq сравни длину и структуру всех вариантов. Для case проверь наличие конкретного клиента и хотя бы одного содержательного документа, соответствующего фабуле и уровню студента; документ не должен содержать готовый ответ."},{role:"user",content:"Последние вопросы студента: "+JSON.stringify(recent)+"\nСгенерированное задание: "+JSON.stringify(item)}],500);
+        const audit=await independentReviewText(e,[{role:"system",content:"Проверь учебное задание как строгий редактор юридического экзамена. Верни только JSON: {ok:boolean,issues:string[],fix:string}. Считай ошибкой выдуманную статью, неверное правило, слишком однозначный вывод без фактов, повторяющуюся подсказку в вариантах или вариант ответа, который заметно длиннее/детальнее остальных и поэтому выдаёт правильный ответ. Для mcq сравни длину и структуру всех вариантов. Для case проверь наличие конкретного клиента и хотя бы одного содержательного документа, соответствующего фабуле и уровню студента; документ не должен содержать готовый ответ."},{role:"user",content:"Последние вопросы студента: "+JSON.stringify(recent)+"\nСгенерированное задание: "+JSON.stringify(item)}],500);
         const a=parseModelJson(audit);
         if(typeof a.ok!=="boolean")throw new Error("AI audit returned no boolean verdict");
         if(!Array.isArray(a.issues))a.issues=[];
@@ -663,7 +675,7 @@ async function api(r,e){
           const cs=item.answers.map(x=>String(x||"").replace(/\s/g,"").length),cmn=Math.min(...cs),cmx=Math.max(...cs);
           if(mx-mn>0||cmn<1||cmx/cmn>1.15)a.ok=false,a.issues=[...(a.issues||[]),"Варианты ответа должны иметь одинаковое число слов и сопоставимую длину."];
           if(optionsRepaired){
-            const finalAuditRaw=await aiText(e,[{role:"system",content:"Проверь финальную версию юридического теста после редактирования. Верни только JSON {ok:boolean,issues:string[]}. Проверь правильность нормы и правильного ответа, соответствие индекса правильному варианту, отсутствие подсказок и одинаковую длину вариантов."},{role:"user",content:"Вопрос: "+item.question+"\nВарианты: "+JSON.stringify(item.answers)+"\nИндекс правильного ответа: "+item.correct+"\nКонтекст: "+item.context}],450);
+            const finalAuditRaw=await independentReviewText(e,[{role:"system",content:"Проверь финальную версию юридического теста после редактирования. Верни только JSON {ok:boolean,issues:string[]}. Проверь правильность нормы и правильного ответа, соответствие индекса правильному варианту, отсутствие подсказок и одинаковую длину вариантов."},{role:"user",content:"Вопрос: "+item.question+"\nВарианты: "+JSON.stringify(item.answers)+"\nИндекс правильного ответа: "+item.correct+"\nКонтекст: "+item.context}],450);
             const finalAudit=parseModelJson(finalAuditRaw);
             if(typeof finalAudit.ok!=="boolean")throw new Error("Final AI audit returned no verdict");
             a.ok=finalAudit.ok;a.issues=Array.isArray(finalAudit.issues)?finalAudit.issues:[];
