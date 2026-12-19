@@ -89,7 +89,7 @@ async function aiText(e,messages,max_tokens=420){
 }
 function validateAiReply(question,reply){
   const q=String(question||"").toLowerCase(),r=String(reply||"").toLowerCase();
-  if(/(?:Р[РС][А-Яа-я]|Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�)/.test(r))return false;
+  if(/(?:Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�)/.test(r))return false;
   const consumerReturn=/(вернуть|возврат|обмен).*(товар|покуп|магазин)|((товар|покуп|магазин).*(вернуть|возврат|обмен))/.test(q);
   if(consumerReturn && /(?:вернуть|возврат|обмен)[^\n]{0,160}7\s*дн|7\s*дн[^\n]{0,160}(?:вернуть|возврат|обмен)/.test(r))return false;
   if(/федеральн(?:ый|ого) закон[^\n]{0,100}329-фз/.test(r))return false;
