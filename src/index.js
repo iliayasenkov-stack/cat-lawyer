@@ -523,7 +523,6 @@ async function api(r,e){
             try{const verdict=parseModelJson(reviewText);if(verdict.risk==="check")reviewWarning="Вторая модель отметила правовые детали, которые стоит сверить с действующей редакцией закона.";if(verdict.risk==="ok"||verdict.risk==="check")modelReview="gpt-oss-20b"}
             catch{console.warn("Tutor legal review returned malformed JSON")}
           }
-          }else if(reviewText.length>10)modelReview="gpt-oss-20b-checked";
         }catch(reviewErr){console.warn("Second legal review model unavailable; keeping Qwen tutor output",reviewErr)}
         const topic=String(lesson.title||lesson.question||question||"правовую тему").slice(0,160),fallback="Давай разберём тему «"+topic+"». Сначала выделим главное понятие и выясним, какие условия должны быть выполнены. Затем сопоставим их с фактами ситуации и сформулируем юридический вывод. Если условие не выполнено, правовое последствие может быть другим.";
         if(!explanation)explanation=fallback;if(!speech)speech="Сейчас спокойно разложим всё по полочкам. Главное — понять правило, проверить его условия и применить их к фактам. "+explanation.slice(0,500);if(!example)example="Представь похожую бытовую ситуацию: сначала проверь факты, затем найди правило и проверь все условия.";if(!Array.isArray(steps)||!steps.length)steps=[{title:"Факты",detail:"Отдели то, что точно произошло, от предположений."},{title:"Правило",detail:"Определи норму и проверь условия её применения."},{title:"Вывод",detail:"Свяжи факты с правилом и объясни результат."}];
