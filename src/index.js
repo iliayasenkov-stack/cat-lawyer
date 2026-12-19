@@ -473,7 +473,7 @@ async function api(r,e){
       const unique=new Set(normalized.split("")).size;
       const repeated=/(.)\1{5,}/u.test(normalized)||/(.{1,3})\1{4,}/u.test(normalized);
       if(normalized.length>=20&&(unique/Math.max(1,normalized.length)<0.12||repeated)){
-        return json({analysis:{score:0,correct:false,feedback:"Ответ не содержит распознаваемого юридического рассуждения.",strengths:[],weaknesses:["Вместо осмысленного ответа получен набор повторяющихся символов."],criterionScores:{facts:0,qualification:0,norm:0,reasoning:0,evidence:0,conclusion:0},reasoning:"Для получения баллов нужно самостоятельно показать связь фактов, правового основания и юридического вывода.",missing:["Факты","Правовое основание","Юридический вывод"],nextSkill:"Сформулировать ответ своими словами."}});
+        return json({analysis:{score:0,correct:false,noCredit:true,feedback:"Ответ не содержит распознаваемого юридического рассуждения. За такой ответ учебные баллы не начисляются.",strengths:[],weaknesses:["Вместо осмысленного ответа получен набор повторяющихся символов."],criterionScores:{facts:0,qualification:0,norm:0,reasoning:0,evidence:0,conclusion:0},reasoning:"Для получения баллов нужно самостоятельно показать связь фактов, правового основания и юридического вывода.",missing:["Факты","Правовое основание","Юридический вывод"],nextSkill:"Сформулировать ответ своими словами."}});
       }
       let analysis;
       try{
