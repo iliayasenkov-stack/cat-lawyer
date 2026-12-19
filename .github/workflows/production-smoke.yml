@@ -49,6 +49,7 @@ jobs:
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ name: 'Smoke Test', email: 'cat-lawyer-smoke-' + nonce + '@example.invalid', password })
           });
+          console.log('Registration smoke response:', registration.status, await registration.clone().text());
           assert.equal(registration.status, 201, 'Temporary smoke account must register');
           const cookie = (registration.headers.get('set-cookie') || '').split(';', 1)[0];
           assert.match(cookie, /^cl_session=/, 'Registration must issue a session cookie');
