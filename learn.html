@@ -327,13 +327,17 @@ function recordLessonScore(score){
  const total=state.lessonScores.reduce((a,x)=>a+Number(x.score||0),0);
  state.lessonAverage=Math.round(total/state.lessonScores.length);
 }
-async function persistProgress(){
- if(!serverReady)return;
- try{
-  const completed=learningPercent();
-  const score=xp?Math.min(100,Math.round((xp/200)*100)):0;
-  await fetch('/api/learn/progress',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({completed,score,lessonNo,xp,state:{...state,started:Boolean(state.started),subjects:[...selected],calResults},plan})});
- }catch(e){}
+let progressWriteQueue=Promise.resolve();
+function persistProgress(){
+ if(!serverReady)return progressWriteQueue;
+ const completed=learningPercent();
+ const score=xp?Math.min(100,Math.round((xp/200)*100)):0;
+ const payload=JSON.stringify({completed,score,lessonNo,xp,state:{...state,started:Boolean(state.started),subjects:[...selected],calResults},plan});
+ progressWriteQueue=progressWriteQueue.catch(()=>{}).then(async()=>{
+  const r=await fetch('/api/learn/progress',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:payload});
+  if(!r.ok)throw new Error('Не удалось сохранить учебный прогресс: '+r.status);
+ }).catch(()=>{});
+ return progressWriteQueue;
 }
 function renderWelcome(){
  const hasProgress=lessonNo>0||Boolean(state.started);
