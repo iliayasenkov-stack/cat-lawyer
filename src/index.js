@@ -435,7 +435,7 @@ async function api(r,e){
         analysis.feedback=String(analysis.feedback||"").slice(0,1200);
         analysis.nextFocus=String(analysis.nextFocus||"Повтори навык, по которому были ошибки.").slice(0,500);
       }catch(err){
-        analysis={score:0,correct:false,level:"не оценён",criterionScores:{facts:0,qualification:0,norm:0,reasoning:0,evidence:0,caution:0},strengths:[],weaknesses:["AI-анализ временно недоступен: баллы не присваиваются без проверки содержания."],skills:[question],feedback:"Ответ сохранён, но автоматический разбор сейчас недоступен. Баллы за этот ответ не начислены.",nextFocus:"Повторить проверку ответа позже.",missing:[]};
+        analysis={score:0,correct:false,ai:false,level:"не оценён",criterionScores:{facts:0,qualification:0,norm:0,reasoning:0,evidence:0,caution:0},strengths:[],weaknesses:["AI-анализ временно недоступен: баллы не присваиваются без проверки содержания."],skills:[question],feedback:"Ответ сохранён, но автоматический разбор сейчас недоступен. Баллы за этот ответ не начислены.",nextFocus:"Повторить проверку ответа позже.",missing:[]};
       }
       return json({analysis});
     }
