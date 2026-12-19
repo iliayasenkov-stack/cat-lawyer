@@ -245,6 +245,7 @@ const catRealCache={};
 const mentorMoodAsset={teacher:[0,0],confident:[1,0],explaining:[2,0],celebrate:[3,0],curious:[0,1],surprised:[1,1],strict:[2,1],calm:[3,1],sleepy:[0,2],tired:[1,2],happy:[2,2],smart:[3,2],think:[0,1],serious:[2,1],sad:[1,1],excited:[3,0]};
 async function loadRealCat(){return '/assets/cat-emotions-hd-final.webp?v=final1'}
 let xp=Math.max(0,Number(localStorage.getItem('cl_xp')||0)||0),calibration=0,calScore=0,calResults=[],selected=new Set(Array.isArray(state.subjects)?state.subjects:[]),plan=readLocal('cl_learning_plan'),current=null,currentSubject='',answered=false,lessonNo=Math.max(0,Number(localStorage.getItem('cl_lesson_no')||0)||0),catUrl='',wrongStreak=0,serverReady=false;
+let activeLearningOwner=localStorage.getItem('cl_learning_owner')||null;
 if(!plan||typeof plan!=='object'||Array.isArray(plan))plan=null;
 
 (async()=>{const src='/assets/cat-emotions-hd-final.webp?v=final1';document.querySelectorAll('.cat-real-image').forEach(i=>{i.src=src;i.style.display='block';i.style.visibility='visible';i.style.opacity='1';i.style.left='0';i.style.top='0';});const m=document.getElementById('modalCatImage');if(m){m.src=src;m.style.display='block';m.style.left='0';m.style.top='0';}})();
@@ -272,6 +273,7 @@ async function restoreProgress(){
     plan=null;xp=0;lessonNo=0;calResults=[];selected=new Set();
    }
    localStorage.setItem('cl_learning_owner',me.user.id);
+   activeLearningOwner=me.user.id;
    const localState=JSON.parse(localStorage.getItem('cl_onboard')||'null')||{};
    const r=await fetch('/api/learn/progress',{credentials:'same-origin'});
    if(!r.ok)return;
@@ -885,6 +887,15 @@ function handleClick(e){
  else if(a==='reset'){localStorage.removeItem('cl_onboard');localStorage.removeItem('cl_learning_plan');localStorage.removeItem('cl_lesson_no');localStorage.removeItem('cl_xp');state={type:'',course:'',level:'',goal:'',subjects:[],started:false,calibrated:false,lessonHistory:[],catStyle:'classic'};selected=new Set();plan=null;lessonNo=0;xp=0;saveLocal();renderWelcome();cat('teacher','Готово. Настройки сброшены. Теперь можно начать обучение заново.');}
 }
 document.addEventListener('click',handleClick);
+window.addEventListener('storage',e=>{
+ if(e.key==='cl_learning_owner'&&e.newValue!==activeLearningOwner){
+  activeLearningOwner=e.newValue||null;
+  state={type:'',course:'',level:'',goal:'',subjects:[],started:false,calibrated:false,lessonHistory:[]};
+  selected=new Set();plan=null;xp=0;lessonNo=0;calResults=[];serverReady=false;
+  renderWelcome();
+  cat('calm','Данные обучения обновлены после смены аккаунта.');
+ }
+});
 applyPersonality();
 document.addEventListener('change',e=>{if(e.target.matches('.subject input'))$('scount').textContent=document.querySelectorAll('.subject input:checked').length});
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
