@@ -257,7 +257,13 @@ async function api(r,e){
       const u=await userFor(r,e);if(!u)return json({error:"Требуется вход."},401);
       await e.DB.prepare("CREATE TABLE IF NOT EXISTS learn_plans (user_id TEXT PRIMARY KEY,plan_json TEXT NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
       await e.DB.prepare("CREATE TABLE IF NOT EXISTS learn_profiles (user_id TEXT PRIMARY KEY,profile_json TEXT NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
-      await e.DB.batch([e.DB.prepare("DELETE FROM cl_auth_sessions WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM conversations WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM learn_progress WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM learn_plans WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM learn_profiles WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM cl_auth_users WHERE id=?").bind(u.id)]);
+      const legacyRows=(await e.DB.prepare("SELECT id FROM users WHERE lower(email)=lower(?)").bind(u.email).all()).results||[];
+      const deletion=[e.DB.prepare("DELETE FROM cl_auth_sessions WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM conversations WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM learn_progress WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM learn_plans WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM learn_profiles WHERE user_id=?").bind(u.id)];
+      for(const legacy of legacyRows){
+        deletion.push(e.DB.prepare("DELETE FROM sessions WHERE user_id=?").bind(legacy.id),e.DB.prepare("DELETE FROM conversations WHERE user_id=?").bind(legacy.id),e.DB.prepare("DELETE FROM learn_progress WHERE user_id=?").bind(legacy.id),e.DB.prepare("DELETE FROM learn_plans WHERE user_id=?").bind(legacy.id),e.DB.prepare("DELETE FROM learn_profiles WHERE user_id=?").bind(legacy.id),e.DB.prepare("DELETE FROM users WHERE id=?").bind(legacy.id));
+      }
+      deletion.push(e.DB.prepare("DELETE FROM cl_auth_users WHERE id=?").bind(u.id));
+      await e.DB.batch(deletion);
       return json({ok:true},200,{"Set-Cookie":clearCookie()});
     }
     if(p==="/api/auth/logout"&&r.method==="POST"){
