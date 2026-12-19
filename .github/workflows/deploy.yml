@@ -60,7 +60,7 @@ jobs:
             exit 1
           fi
           body=$(printf "%s" "$response" | sed '/^HTTP_STATUS:/d')
-          if ! printf "%s" "$body" | python -c 'import json,sys,re; d=json.load(sys.stdin); r=str(d.get("reply","")).strip(); bad=("в течение 7 дней" in r.lower() or "8-800-100-100-8" in r); sys.exit(0 if len(r)>=40 and not bad else 1)'; then
-            echo "AI smoke test failed: empty, suspiciously short, or known-unsafe legal reply"
+          if ! printf "%s" "$body" | python -c 'import json,sys; d=json.load(sys.stdin); r=str(d.get("reply","")).strip().lower(); bad=("в течение 7 дней" in r or "14 дней" in r or "статья 25" in r or "8-800-100-100-8" in r); asks=("уточни" in r and "?" in r); sys.exit(0 if len(r)>=40 and not bad and asks else 1)'; then
+            echo "AI smoke test failed: ambiguous consumer-return query must ask clarifying questions and must not assume Article 25 or a return deadline"
             exit 1
           fi
