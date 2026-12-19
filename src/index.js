@@ -379,7 +379,10 @@ async function api(r,e){
       const prompt="Ты Кот-юрист, терпеливый преподаватель права. Объясни тему простым разговорным русским языком ученику с таким профилем: "+JSON.stringify(profile)+". Текущий урок: "+JSON.stringify(lesson).slice(0,5000)+". Вопрос ученика: "+question+". Не перегружай терминами; каждый необходимый термин сразу объясняй. Дай короткое объяснение, один бытовой пример и 3-5 шагов схемы. Не выдумывай статьи и нормы. Верни только JSON: {speech:string,explanation:string,example:string,steps:[{title:string,detail:string}]}.";
       try{
         const raw=await aiText(e,[{role:"system",content:"Ты доброжелательный преподаватель. Только простой русский язык и валидный JSON без markdown."},{role:"user",content:prompt}],700);
-        const parsed=JSON.parse(String(raw).replace(/^\s*```json\s*/i,"").replace(/\s*```\s*$/,""));
+        const rawText=String(raw).replace(/^\\s*```(?:json)?\\s*/i,"").replace(/\\s*```\\s*$/,"").trim();
+        const jsonStart=rawText.indexOf("{"),jsonEnd=rawText.lastIndexOf("}");
+        if(jsonStart<0||jsonEnd<=jsonStart)throw new Error("Tutor AI returned no JSON object");
+        const parsed=JSON.parse(rawText.slice(jsonStart,jsonEnd+1));
         const steps=Array.isArray(parsed.steps)?parsed.steps.slice(0,5).map(x=>({title:String(x.title||"Шаг").slice(0,80),detail:String(x.detail||"").slice(0,220)})):[];
         return json({speech:String(parsed.speech||parsed.explanation||"Давай разберём это по шагам."),explanation:String(parsed.explanation||"").slice(0,1800),example:String(parsed.example||"").slice(0,700),steps});
       }catch(err){
