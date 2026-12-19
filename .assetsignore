@@ -1,0 +1,9 @@
+/src/**
+/worker/**
+/functions/**
+/migrations/**
+/.github/**
+/README.md
+/build.mjs
+/site.html.gz.b64
+/wrangler.jsonc
