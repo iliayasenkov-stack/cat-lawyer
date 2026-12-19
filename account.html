@@ -181,7 +181,7 @@ async function login(){
   finally{setBusy('login',false)}
 }
 async function logout(){
-  try{await req('/auth/logout',{});localStorage.removeItem('cl_plan');setLoggedIn(null);$('plan').textContent='Не выбран';$('history').textContent='Войди в аккаунт, чтобы увидеть историю.';$('historyList').innerHTML='';showOk('Ты вышел из аккаунта.')}
+  try{await req('/auth/logout',{});for(const key of ['cl_plan','cl_onboard','cl_learning_plan','cl_lesson_no','cl_xp','cl_cat_personality','cl_learning_owner'])localStorage.removeItem(key);setLoggedIn(null);$('plan').textContent='Не выбран';$('history').textContent='Войди в аккаунт, чтобы увидеть историю.';$('historyList').innerHTML='';showOk('Ты вышел из аккаунта.')}
   catch(e){showError(e)}
 }
 async function removeAccount(){
