@@ -893,6 +893,7 @@ window.addEventListener('storage',e=>{
   state={type:'',course:'',level:'',goal:'',subjects:[],started:false,calibrated:false,lessonHistory:[]};
   selected=new Set();plan=null;xp=0;lessonNo=0;calResults=[];serverReady=false;
   renderWelcome();
+  applyPersonality();
   cat('calm','Данные обучения обновлены после смены аккаунта.');
  }
 });
