@@ -22,18 +22,19 @@ jobs:
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           const base = process.env.BASE_URL;
-          const health = await fetch(base + '/api/health');
+          const safeFetch = (url, options = {}) => fetch(url, { ...options, signal: AbortSignal.timeout(60000) });
+          const health = await safeFetch(base + '/api/health');
           assert.equal(health.status, 200);
           const h = await health.json();
           assert.deepEqual(h, { ok: true, db: true, ai: true });
           for (const path of ['/assistant.html', '/learn.html']) {
-            const response = await fetch(base + path);
+            const response = await safeFetch(base + path);
             assert.equal(response.status, 200, path);
             const html = await response.text();
             assert.match(html, /Cat Lawyer|CAT LAWYER/i, path);
             assert.doesNotMatch(html, /Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�/, path);
           }
-          const chat = await fetch(base + '/api/chat', {
+          const chat = await safeFetch(base + '/api/chat', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({ message: 'Купил вчера в обычном магазине исправную куртку, не носил, фабричные ярлыки сохранены. Хочу обменять на другой размер, но продавец отказывает только потому, что куртка исправна. Какие у меня права по статье 25 Закона о защите прав потребителей?' })
@@ -46,7 +47,7 @@ jobs:
           assert.ok(data.reply.includes('14 дней') || data.reply.includes('14 календарных дней'), 'Must state the 14-day exchange period');
           assert.match(data.reply.toLowerCase(), /обмен/);
           assert.match(data.reply.toLowerCase(), /употреблен|товарн.{0,12}вид|ярлык/);
-          const tutor = await fetch(base + '/api/learn/tutor', {
+          const tutor = await safeFetch(base + '/api/learn/tutor', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify({
