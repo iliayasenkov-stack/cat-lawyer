@@ -186,7 +186,7 @@ async function logout(){
 }
 async function removeAccount(){
   if(!confirm('Удалить аккаунт и историю обращений? Это действие нельзя отменить.'))return;
-  try{await req('/auth/delete',{});localStorage.removeItem('cl_plan');setLoggedIn(null);$('plan').textContent='Не выбран';$('history').textContent='Войди в аккаунт, чтобы увидеть историю.';$('historyList').innerHTML='';showOk('Аккаунт удалён.')}
+  try{await req('/auth/delete',{});for(const key of ['cl_plan','cl_onboard','cl_learning_plan','cl_lesson_no','cl_xp','cl_cat_personality','cl_learning_owner'])localStorage.removeItem(key);setLoggedIn(null);$('plan').textContent='Не выбран';$('history').textContent='Войди в аккаунт, чтобы увидеть историю.';$('historyList').innerHTML='';showOk('Аккаунт удалён.')}
   catch(e){showError(e)}
 }
 $('reg').onclick=reg;$('login').onclick=login;$('logout').onclick=logout;$('deleteAccount').onclick=removeAccount;
