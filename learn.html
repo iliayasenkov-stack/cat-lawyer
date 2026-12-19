@@ -780,6 +780,10 @@ async function checkText(){
   const r=await fetch('/api/learn/evaluate',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({lesson:current,answer:t,subject:currentSubject,lessonNo,diagnostics:calResults,aiProfile:state.aiProfile||null})});
   const d=await r.json();if(!r.ok||!d.analysis)throw Error();
   const a=d.analysis;
+  if(a.ai===false){
+   let box=$('feedback');if(box)box.innerHTML='<div class="feedback" role="status"><b>AI-проверка временно недоступна.</b><p>Твой ответ остался на месте. Баллы и прогресс не изменены. Попробуй проверить ещё раз позже.</p></div>';
+   n.disabled=false;n.textContent='Повторить проверку →';cat('calm','Сейчас проверяющий AI не ответил. Я не буду засчитывать это как твою ошибку — попробуем позже.');return;
+  }
   finish(Boolean(a.correct),a.feedback||current.explanation||'Ответ разобран по юридической логике.',a);
  }catch(e){
   n.disabled=false;n.textContent='Проверить ответ →';
