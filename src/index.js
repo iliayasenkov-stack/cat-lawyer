@@ -163,7 +163,10 @@ async function ensureSchema(db){
   await add("conversations","message","TEXT DEFAULT ''");
   await add("conversations","reply","TEXT DEFAULT ''");
   await add("conversations","created_at","TEXT DEFAULT ''");
-  await safeIndex("CREATE INDEX IF NOT EXISTS conversations_user_created_idx ON conversations(user_id,created_at DESC)");
+  await add("conversations","conversation_id","TEXT");
+  await db.prepare("UPDATE conversations SET conversation_id=id WHERE conversation_id IS NULL OR conversation_id=''").run();
+  await safeIndex("CREATE INDEX IF NOT EXISTS conversations_user_created_idx ON conversations(user_id,created_at DESC,id DESC)");
+  await safeIndex("CREATE INDEX IF NOT EXISTS conversations_thread_idx ON conversations(user_id,conversation_id,created_at ASC,id ASC)");
 
   await db.prepare("CREATE TABLE IF NOT EXISTS learn_progress (user_id TEXT PRIMARY KEY,completed INTEGER DEFAULT 0,score INTEGER DEFAULT 0,lesson_no INTEGER DEFAULT 0,xp INTEGER DEFAULT 0,state_json TEXT DEFAULT '',plan_json TEXT DEFAULT '',created_at TEXT DEFAULT CURRENT_TIMESTAMP,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
   await add("learn_progress","completed","INTEGER DEFAULT 0");
@@ -250,11 +253,16 @@ async function api(r,e){
     }
     if(p==="/api/history"&&r.method==="GET"){
       const u=await userFor(r,e);if(!u)return json({error:"Требуется вход."},401);
-      const {results=[]}=await e.DB.prepare("SELECT id,message,reply,created_at FROM conversations WHERE user_id=? ORDER BY created_at DESC LIMIT 100").bind(u.id).all();return json({items:results});
+      const {results=[]}=await e.DB.prepare("SELECT id,conversation_id,message,reply,created_at FROM conversations WHERE user_id=? ORDER BY created_at DESC,id DESC LIMIT 300").bind(u.id).all();
+      return json({items:results});
     }
     if(p==="/api/chat"&&r.method==="POST"){
       if(limited(r,"chat:"+requestIP(r),20,60000))return json({error:"Слишком много запросов. Подожди немного и попробуй снова."},429);
-      const m=String((await r.json()).message||"").trim();if(!m||m.length>5000)return json({error:"Сообщение пустое или слишком длинное."},400);
+      const body=await r.json(),m=String(body.message||"").trim();
+      if(!m||m.length>5000)return json({error:"Сообщение пустое или слишком длинное."},400);
+      const requestedThread=String(body.conversationId||"").trim();
+      if(requestedThread.length>80)return json({error:"Некорректный идентификатор консультации."},400);
+      const threadId=requestedThread||crypto.randomUUID();
       let reply,aiAvailable=true;
       try{
         reply=await aiText(e,[{role:"system",content:"Ты Cat Lawyer — понятный юридический помощник по законодательству РФ. Объясняй так, будто разговариваешь с человеком, который впервые столкнулся с законом. Пиши простыми короткими предложениями, без канцелярита, сложных оборотов и перегруженных списков. Если используешь юридический термин, сразу в скобках объясни его обычными словами. Сначала дай ответ в 1–3 простых предложениях: что происходит и что это значит для человека. Затем разделы: «Что это значит», «Что делать по шагам», «Что понадобится». Не показывай внутренние обозначения, коды, JSON, технические символы или необъяснённые сокращения. Не используй Markdown-таблицы. Не выдумывай статьи, сроки, судебную практику или факты. Различай товар надлежащего качества, недостаток товара и дистанционную покупку. Для обычной очной покупки непродовольственного товара надлежащего качества применяй статью 25 Закона РФ «О защите прав потребителей»: обмен возможен в течение 14 дней, не считая дня покупки, если товар не был в употреблении и сохранены его товарный вид, потребительские свойства, пломбы и фабричные ярлыки; если подходящего аналогичного товара нет в продаже в день обращения, потребитель вправе отказаться от договора и потребовать деньги. Не смешивай обмен и возврат денег: при обычной покупке в магазине сначала можно требовать обмен; деньги возвращают, если подходящего аналогичного товара нет в продаже в день обращения. Не обещай безусловный возврат денег. Обязательно укажи, что товар не должен быть в употреблении и должны быть сохранены товарный вид, потребительские свойства, пломбы и фабричные ярлыки. Не утверждай, что исправный товар нельзя обменять или что магазин вправе отказать только потому, что товар исправен. Для недостатков применяй отдельные правила статьи 18. Для дистанционной покупки отдельно учитывай статью 26.1. Если фактов недостаточно — задай до трёх конкретных вопросов и пока не делай категоричный вывод. Статью называй только если уверен в её номере и содержании; рядом кратко объясни её смысл простыми словами. Пиши только по-русски. В конце коротко укажи, что ответ информационный и не заменяет консультацию квалифицированного юриста."},{role:"user",content:m}],420);
@@ -264,8 +272,19 @@ async function api(r,e){
         aiAvailable=false;
         reply=fallbackLegalReply(m);
       }
-      try{const u=await userFor(r,e);if(u)await e.DB.prepare("INSERT INTO conversations(id,user_id,message,reply) VALUES(?,?,?,?)").bind(crypto.randomUUID(),u.id,m,reply).run()}catch(historyErr){console.error("Cat Lawyer history save failed",historyErr)}
-      return json({reply,ai:aiAvailable});
+      let historySaved=false,historyReason="login_required";
+      try{
+        const u=await userFor(r,e);
+        if(u){
+          await e.DB.prepare("INSERT INTO conversations(id,user_id,message,reply,created_at,conversation_id) VALUES(?,?,?,?,?,?)")
+            .bind(crypto.randomUUID(),u.id,m,reply,new Date().toISOString(),threadId).run();
+          historySaved=true;historyReason="";
+        }
+      }catch(historyErr){
+        historyReason="save_failed";
+        console.error("Cat Lawyer history save failed",historyErr);
+      }
+      return json({reply,ai:aiAvailable,historySaved,historyReason,conversationId:threadId});
     }
     if(p==="/api/documents"&&r.method==="POST"){
       if(limited(r,"documents:"+requestIP(r),10,60000))return json({error:"Слишком много запросов. Попробуйте позже."},429);
