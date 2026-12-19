@@ -453,34 +453,25 @@ async function api(r,e){
         const strings=p&&typeof p==="object"?Object.values(p).filter(x=>typeof x==="string").map(x=>x.trim()).filter(x=>x.length>20):[];const pick=(...xs)=>xs.map(x=>String(x||"").trim()).find(x=>x.length>20)||"";
         let explanation=pick(p?.explanation,p?.teaching,p?.answer,p?.text,strings.join("\n")),speech=pick(p?.speech,p?.say,p?.voice,p?.dialogue,explanation),example=pick(p?.example,p?.analogy,p?.illustration),steps=Array.isArray(p?.steps)?p.steps:[];
         if(!speech||!explanation){const retry=await aiText(e,[{role:"system",content:"Верни только JSON с непустыми speech и explanation, каждое минимум 2-3 связных предложения."},{role:"user",content:"Объясни простыми словами: "+question+". Контекст: "+JSON.stringify(lesson).slice(0,2000)+". Стиль: "+style+" Формат {speech,explanation,example,steps:[{title,detail}]}."}],700);const rt=String(retry||"").trim().replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,""),i=rt.indexOf("{"),j=rt.lastIndexOf("}");if(i>=0&&j>i){try{const p2=JSON.parse(rt.slice(i,j+1));speech=pick(speech,p2.speech,p2.say,p2.voice,p2.explanation);explanation=pick(explanation,p2.explanation,p2.answer,p2.speech);example=pick(example,p2.example);if(Array.isArray(p2.steps)&&p2.steps.length)steps=p2.steps}catch{}}if(!speech&&retry&&retry.length>30&&!retry.trim().startsWith("{"))speech=retry.trim().slice(0,1200);if(!explanation&&speech)explanation=speech}
-        let modelReview="primary";
+        let modelReview="qwen3.8-27b",reviewWarning="";
         try{
-          const reviewPromise=e.ai.run("@cf/qwen/qwen3.8-27b",{
+          const reviewPromise=e.ai.run("@cf/openai/gpt-oss-20b",{
             messages:[
-              {role:"system",content:"Ты второй независимый редактор учебных объяснений по праву РФ. Проверь понятность, связность и отсутствие внутренних противоречий. Не добавляй новые статьи или юридические факты. Верни только JSON {speech:string,explanation:string,example:string,steps:[{title:string,detail:string}]}. Если исходный текст точен и понятен, просто аккуратно улучши формулировки, сохранив смысл."},
-              {role:"user",content:"Тема/вопрос: "+question+"\nИсходное объяснение: "+explanation+"\nРеплика кота: "+speech+"\nПример: "+example+"\nШаги: "+JSON.stringify(steps)}
+              {role:"system",content:"Ты независимый второй проверяющий юридических учебных объяснений по праву РФ. Не переписывай ответ и не добавляй правовые факты. Проверь только конкретные статьи, сроки, исключения и юридические последствия. Если в ответе нет конкретных правовых утверждений, риск низкий. Если видишь вероятную ошибку или не можешь уверенно подтвердить конкретное правило, верни risk='check' и коротко укажи, что именно нужно сверить. Иначе risk='ok'. Верни только JSON {risk:'ok'|'check',note:string}."},
+              {role:"user",content:"Вопрос студента: "+question+"\nОбъяснение первой модели: "+explanation+"\nПример: "+example}
             ],
-            max_tokens:650,temperature:0.15,reasoning_effort:"low"
+            max_tokens:220,temperature:0.1
           });
           const review=await Promise.race([reviewPromise,new Promise(resolve=>setTimeout(()=>resolve(null),6500))]);
           const reviewText=String(review?.response||review?.result?.response||review?.choices?.[0]?.message?.content||review?.result?.choices?.[0]?.message?.content||"").trim();
           const ri=reviewText.indexOf("{"),rj=reviewText.lastIndexOf("}");
           if(ri>=0&&rj>ri){
-            try{
-              const revised=JSON.parse(reviewText.slice(ri,rj+1));
-              if(typeof revised.explanation==="string"&&revised.explanation.trim().length>60)explanation=revised.explanation.trim();
-              if(typeof revised.speech==="string"&&revised.speech.trim().length>20)speech=revised.speech.trim();
-              if(typeof revised.example==="string"&&revised.example.trim().length>20)example=revised.example.trim();
-              if(Array.isArray(revised.steps)&&revised.steps.length)steps=revised.steps;
-              modelReview="qwen3.8-27b";
-            }catch{}
-          }else if(reviewText.length>60){
-            modelReview="qwen3.8-27b-checked";
-          }
-        }catch(reviewErr){console.warn("Secondary Qwen review unavailable; keeping primary tutor output",reviewErr)}
+            try{const verdict=JSON.parse(reviewText.slice(ri,rj+1));if(verdict.risk==="check")reviewWarning=String(verdict.note||"Некоторые правовые детали стоит дополнительно сверить с текстом закона.").slice(0,400);modelReview="gpt-oss-20b"}catch{}
+          }else if(reviewText.length>10)modelReview="gpt-oss-20b-checked";
+        }catch(reviewErr){console.warn("Second legal review model unavailable; keeping Qwen tutor output",reviewErr)}
         const topic=String(lesson.title||lesson.question||question||"правовую тему").slice(0,160),fallback="Давай разберём тему «"+topic+"». Сначала выделим главное понятие и выясним, какие условия должны быть выполнены. Затем сопоставим их с фактами ситуации и сформулируем юридический вывод. Если условие не выполнено, правовое последствие может быть другим.";
         if(!explanation)explanation=fallback;if(!speech)speech="Сейчас спокойно разложим всё по полочкам. Главное — понять правило, проверить его условия и применить их к фактам. "+explanation.slice(0,500);if(!example)example="Представь похожую бытовую ситуацию: сначала проверь факты, затем найди правило и проверь все условия.";if(!Array.isArray(steps)||!steps.length)steps=[{title:"Факты",detail:"Отдели то, что точно произошло, от предположений."},{title:"Правило",detail:"Определи норму и проверь условия её применения."},{title:"Вывод",detail:"Свяжи факты с правилом и объясни результат."}];
-        steps=steps.slice(0,5).map(x=>({title:String(x?.title||"Шаг").slice(0,80),detail:String(x?.detail||"").slice(0,240)}));return json({speech:speech.slice(0,1800),explanation:explanation.slice(0,2400),example:example.slice(0,800),steps,ai:true,personality,modelReview});
+        steps=steps.slice(0,5).map(x=>({title:String(x?.title||"Шаг").slice(0,80),detail:String(x?.detail||"").slice(0,240)}));return json({speech:speech.slice(0,1800),explanation:explanation.slice(0,2400),example:example.slice(0,800),steps,ai:true,personality,modelReview,reviewWarning});
       }catch(err){console.error("Tutor explanation failed",err);const topic=String(lesson.title||lesson.question||question||"тему").slice(0,160),text="Давай разберём «"+topic+"». Сначала установим факты, затем определим подходящее правовое правило и проверим условия его применения. После этого сформулируем вывод простыми словами.";return json({speech:text,explanation:text,example:"Возьми похожую бытовую ситуацию и проверь, выполняются ли условия правового правила.",steps:[{title:"Факты",detail:"Что произошло?"},{title:"Правило",detail:"Какая норма регулирует ситуацию?"},{title:"Вывод",detail:"Как норма применяется к фактам?"}],ai:false,fallback:true})}
     }
     if(p==="/api/learn/lesson"&&r.method==="POST"){
