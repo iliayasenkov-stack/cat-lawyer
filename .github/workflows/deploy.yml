@@ -3,7 +3,7 @@ name: Deploy Cat Lawyer to Cloudflare Pages
 
 concurrency:
   group: cat-lawyer-pages-deploy
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 on:
   push:
@@ -13,6 +13,7 @@ on:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     permissions:
       contents: read
     steps:
@@ -47,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           sleep 5
-          response=$(curl -sS -X POST "https://cat-lawyer.pages.dev/api/chat" -H "Content-Type: application/json" --data '{"message":"Я купил товар в магазине, хочу вернуть его, но продавец отказывается. Чек есть. Что мне делать по закону РФ? Ответь кратко и по делу."}' -w "\nHTTP_STATUS:%{http_code}")
+          response=$(curl --connect-timeout 10 --max-time 45 -sS -X POST "https://cat-lawyer.pages.dev/api/chat" -H "Content-Type: application/json" --data '{"message":"Я купил товар в магазине, хочу вернуть его, но продавец отказывается. Чек есть. Что мне делать по закону РФ? Ответь кратко и по делу."}' -w "\nHTTP_STATUS:%{http_code}")
           echo "$response"
           status=$(printf "%s" "$response" | sed -n 's/^HTTP_STATUS://p')
           if [ "$status" != "200" ]; then
