@@ -131,7 +131,7 @@ function setLoggedIn(user){
   $('securityState').textContent=yes?'Активна':'Не активна';
   $('welcomeTitle').textContent=yes?'Добро пожаловать, '+user.name:'Твой кабинет Cat Lawyer';
   $('authTitle').textContent=yes?'Аккаунт Cat Lawyer':'Вход в кабинет';
-  $('authHint').textContent=yes?'Ты вошёл в кабинет. Здесь можно управлять тарифом и смотреть историю обращений.':'Создай аккаунт, чтобы сохранять обращения и пользоваться кабинетом с любого устройства.';
+  $('authHint').textContent=yes?'Ты вошёл в кабинет. Здесь можно проверить статус тарифа и посмотреть историю обращений.':'Создай аккаунт, чтобы сохранять обращения и пользоваться кабинетом с любого устройства.';
   $('logout').hidden=!yes;$('deleteAccount').hidden=!yes;$('reg').hidden=yes;$('login').hidden=yes;
   $('name').disabled=yes;$('email').disabled=yes;
   if(yes){$('name').value=user.name;$('email').value=user.email}
