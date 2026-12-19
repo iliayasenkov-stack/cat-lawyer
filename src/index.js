@@ -68,8 +68,8 @@ async function aiText(e,messages,max_tokens=420){
     const prompt=messages.map(x=>String(x?.content||"")).filter(Boolean).join("\n\n");
     for(const model of models){
       for(const input of [
-        {messages,max_tokens,temperature:.45},
-        {prompt,max_tokens,temperature:.45}
+        {messages,max_tokens,temperature:.45,reasoning_effort:"low"},
+        {prompt,max_tokens,temperature:.45,reasoning_effort:"low"}
       ]){
         try{
           const out=await e.ai.run(model,input);
