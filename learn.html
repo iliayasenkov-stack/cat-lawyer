@@ -413,10 +413,18 @@ function setCatSpeaking(on){
  document.querySelectorAll('.cat').forEach(el=>el.classList.toggle('is-speaking',Boolean(on)));
  const panel=$('mentorPanel');if(panel)panel.classList.toggle('is-speaking',Boolean(on));
 }
+function stopCatVoice(){
+ clearTimeout(catVoiceTimer);
+ if(window.__catAudio){window.__catAudio.pause();window.__catAudio=null}
+ if(window.__catAudioUrl){URL.revokeObjectURL(window.__catAudioUrl);window.__catAudioUrl=null}
+ if('speechSynthesis'in window)window.speechSynthesis.cancel();
+ setCatSpeaking(false);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCatVoice()});
 function toggleCatVoice(){
  const next=!catVoiceEnabled();localStorage.setItem('cl_cat_auto_voice',next?'on':'off');refreshCatVoiceToggle();
  if(next){window.__catVoiceUnlocked=true;tutorSay(window.__catLastSpeech||$('speech')?.textContent||'Привет! Я твой Кот-юрист.');}
- else{clearTimeout(catVoiceTimer);if(window.__catAudio){window.__catAudio.pause();window.__catAudio=null}if(window.__catAudioUrl){URL.revokeObjectURL(window.__catAudioUrl);window.__catAudioUrl=null}if('speechSynthesis'in window)window.speechSynthesis.cancel();setCatSpeaking(false);$('tutorStatus').textContent='Автоозвучка выключена.'}
+ else{stopCatVoice();$('tutorStatus').textContent='Автоозвучка выключена.'}
 }
 function setCatStyle(style){
  state.catStyle=['hard','medium','classic'].includes(style)?style:'classic';
@@ -877,6 +885,7 @@ async function tutorSay(text){
   audio.onerror=()=>{$('tutorStatus').textContent='Не удалось воспроизвести аудио. Попробуй ещё раз.';cleanup()};
   await audio.play();setCatSpeaking(true);$('tutorStatus').textContent='Кот говорит своим голосом…';return;
  }catch(e){
+  setCatSpeaking(false);
   console.warn('MiniMax voice unavailable; falling back to device speech',e);
   if(window.__catAudio){window.__catAudio.pause();window.__catAudio=null}
   if(window.__catAudioUrl){URL.revokeObjectURL(window.__catAudioUrl);window.__catAudioUrl=null}
