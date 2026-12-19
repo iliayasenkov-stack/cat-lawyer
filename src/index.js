@@ -88,6 +88,10 @@ async function session(e,id){
   return "cl_session="+encodeURIComponent(t)+"; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=1209600";
 }
 function clearCookie(name="cl_session"){return name+"=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"}
+async function adminSignature(ts,secret){
+  const key=await crypto.subtle.importKey("raw",enc.encode(String(secret)),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  return hex(await crypto.subtle.sign("HMAC",key,enc.encode(String(ts))));
+}
 async function adminAuth(request,env){
   const cookie=request.headers.get("Cookie")||"";
   const m=cookie.match(/(?:^|;\s*)cl_admin=([^;]+)/);
@@ -96,7 +100,7 @@ async function adminAuth(request,env){
     if(parts.length===2){
       const ts=Number(parts[0]),now=Date.now();
       if(Number.isFinite(ts)&&ts<=now+60000&&now-ts<86400000){
-        const sig=await digest(ts+"."+env.ADMIN_PASSWORD);
+        const sig=await adminSignature(ts,env.ADMIN_PASSWORD);
         if(safeEqual(sig,parts[1]))return true;
       }
     }
@@ -106,7 +110,7 @@ async function adminAuth(request,env){
 }
 async function adminCookie(env){
   const ts=Date.now().toString();
-  return "cl_admin="+encodeURIComponent(ts+"."+await digest(ts+"."+env.ADMIN_PASSWORD))+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400";
+  return "cl_admin="+encodeURIComponent(ts+"."+await adminSignature(ts,env.ADMIN_PASSWORD))+"; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=86400";
 }
 async function aiText(e,messages,max_tokens=420){
   if(!e.ai)throw new Error("AI binding missing");
