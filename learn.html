@@ -258,7 +258,7 @@ function updateLearningStats(){
 }
 function registerStudyDay(){
  const now=new Date(),today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
- const dates=Array.isArray(state.studyDates)?state.studyDates.filter(x=>/^\\d{4}-\\d{2}-\\d{2}$/.test(x)).sort():[];
+ const dates=Array.isArray(state.studyDates)?state.studyDates.filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x)).sort():[];
  const last=dates[dates.length-1];
  if(last!==today){
   const prev=new Date(now.getFullYear(),now.getMonth(),now.getDate()-1);
