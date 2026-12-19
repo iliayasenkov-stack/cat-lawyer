@@ -884,7 +884,7 @@ function handleClick(e){
  else if(a==='documents'){renderDocuments()}
  else if(a==='closeDocuments'){el.closest('.doc-overlay')?.remove()}
  else if(a==='check'){checkText()}
- else if(a==='reset'){localStorage.removeItem('cl_onboard');localStorage.removeItem('cl_learning_plan');localStorage.removeItem('cl_lesson_no');localStorage.removeItem('cl_xp');state={type:'',course:'',level:'',goal:'',subjects:[],started:false,calibrated:false,lessonHistory:[],catStyle:'classic'};selected=new Set();plan=null;lessonNo=0;xp=0;saveLocal();renderWelcome();cat('teacher','Готово. Настройки сброшены. Теперь можно начать обучение заново.');}
+ else if(a==='reset'){localStorage.removeItem('cl_onboard');localStorage.removeItem('cl_learning_plan');localStorage.removeItem('cl_lesson_no');localStorage.removeItem('cl_xp');state={type:'',course:'',level:'',goal:'',subjects:[],started:false,calibrated:false,lessonHistory:[],catStyle:'classic'};selected=new Set();plan=null;lessonNo=0;xp=0;calResults=[];calibration=0;calScore=0;wrongStreak=0;answered=false;current=null;save();renderWelcome();setCatStyle('classic');cat('teacher','Готово. Настройки и серверный прогресс сброшены. Теперь можно начать обучение заново.');}
 }
 document.addEventListener('click',handleClick);
 window.addEventListener('storage',e=>{
