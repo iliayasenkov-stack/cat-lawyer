@@ -1,0 +1,47 @@
+name: Cat Lawyer production smoke tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check production API and pages
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const base = process.env.BASE_URL;
+          const health = await fetch(base + '/api/health');
+          assert.equal(health.status, 200);
+          const h = await health.json();
+          assert.deepEqual(h, { ok: true, db: true, ai: true });
+          for (const path of ['/assistant.html', '/learn.html']) {
+            const response = await fetch(base + path);
+            assert.equal(response.status, 200, path);
+            const html = await response.text();
+            assert.match(html, /Cat Lawyer|CAT LAWYER/i, path);
+            assert.doesNotMatch(html, /Р[РС][А-Яа-я]|Ð[\x80-\xBF]|Ñ[\x80-\xBF]|�/, path);
+          }
+          const chat = await fetch(base + '/api/chat', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ message: 'Магазин отказался принять обратно исправную куртку, купленную вчера. Что мне делать?' })
+          });
+          assert.equal(chat.status, 200);
+          const data = await chat.json();
+          assert.equal(typeof data.reply, 'string');
+          assert.ok(data.reply.length > 40);
+          assert.match(data.reply, /[А-Яа-яЁё]/);
+          assert.doesNotMatch(data.reply, /(?:Р[РС][А-Яа-я]|Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�)/);
+          console.log(JSON.stringify({ health: h, chatAI: data.ai, replyLength: data.reply.length, replyPreview: data.reply.slice(0, 300) }, null, 2));
+          NODE
+        env:
+          BASE_URL: https://cat-lawyer.pages.dev
