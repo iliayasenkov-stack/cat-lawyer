@@ -32,6 +32,7 @@ async function send(){
   if(!r.ok){w.textContent=d.error||'Не удалось получить ответ прямо сейчас. Попробуй ещё раз через несколько секунд.'}
   else{
    activeConversationId=d.conversationId||activeConversationId;if(activeConversationId)history.replaceState({},'',location.pathname+'?conversation='+encodeURIComponent(activeConversationId));w.innerHTML=formatReply(d.reply||'Не удалось сформировать ответ.');
+   if(d.ai===false){let warning=document.createElement('small');warning.className='chat-status-note';warning.style.cssText='display:block;margin:8px 0 12px;padding:10px 12px;border-radius:10px;background:#fff0d9;color:#75451f;font-size:13px';warning.textContent='⚠️ Сейчас AI временно недоступен. Это резервный ответ, а не персональный AI-разбор.';w.prepend(warning)}
    let actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:-3px 0 10px';
    let doc=document.createElement('a');doc.className='btn light';doc.textContent='Составить документ';doc.href='/documents.html?situation='+encodeURIComponent(v);actions.appendChild(doc);
    let state=document.createElement('small');state.style.cssText='display:block;opacity:.8;margin:4px 0 12px';
