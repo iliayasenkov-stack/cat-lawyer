@@ -559,7 +559,7 @@ async function buildPlan(){
   const d=await r.json();if(!r.ok||!d.plan)throw Error();
   plan=d.plan;
  }catch(e){plan=fallback()}
- localStorage.setItem('cl_learning_plan',JSON.stringify(plan));showPlan();
+ localStorage.setItem('cl_learning_plan',JSON.stringify(plan));save();showPlan();
 }
 function showPlan(){
  $('mentorPanel')?.classList.remove('mentor-pending');
@@ -571,7 +571,7 @@ function showPlan(){
 function startLearning(){
  closeModal();
  state.started=true;
- saveLocal();
+ save();
  if(!state.type||!state.course||!state.level){
    profileStep();
    return;
@@ -672,7 +672,7 @@ async function loadLesson(){
  const qText=String(current.question||'').trim();
  state.lessonHistory=Array.isArray(state.lessonHistory)?state.lessonHistory:[];
  if(qText){state.lessonHistory=[...state.lessonHistory.filter(x=>x!==qText),qText].slice(-40);}
- saveLocal();
+ save();
  }catch(e){current={type,question:type==='case'?'Клиент просит оценить ситуацию. Какие юридически значимые обстоятельства нужно установить до вывода?':type==='free'?'Объясни, почему юрист не должен начинать правовой анализ с случайно найденной статьи.':'Как профессиональнее всего начинать юридический разбор?',answers:['Сразу назвать статью','Установить факты и правоотношение, затем выбрать норму','Опираться на первое впечатление','Выбрать самый строгий вариант'],correct:1,context:'Клиент описал ситуацию, но документов ещё не показал.',explanation:'Правильный порядок: факты → правоотношение → применимая норма → вывод.'}}
  currentSubject=subject;renderLesson(subject);
 }
@@ -898,7 +898,7 @@ window.addEventListener('storage',e=>{
 applyPersonality();
 document.addEventListener('change',e=>{if(e.target.matches('.subject input'))$('scount').textContent=document.querySelectorAll('.subject input:checked').length});
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
- if(b.dataset.tab==='reset'){localStorage.removeItem('cl_onboard');localStorage.removeItem('cl_learning_plan');localStorage.removeItem('cl_lesson_no');localStorage.removeItem('cl_xp');state={type:'',course:'',level:'',goal:'',subjects:[],started:false,calibrated:false,lessonHistory:[],catStyle:'classic'};selected=new Set();plan=null;lessonNo=0;xp=0;saveLocal();renderWelcome();cat('teacher','Готово. Настройки сброшены. Теперь можно начать обучение заново.')}
+ if(b.dataset.tab==='reset'){localStorage.removeItem('cl_onboard');localStorage.removeItem('cl_learning_plan');localStorage.removeItem('cl_lesson_no');localStorage.removeItem('cl_xp');state={type:'',course:'',level:'',goal:'',subjects:[],started:false,calibrated:false,lessonHistory:[],catStyle:'classic'};selected=new Set();plan=null;lessonNo=0;xp=0;save();renderWelcome();cat('teacher','Готово. Настройки сброшены. Теперь можно начать обучение заново.')}
  else if(b.dataset.tab==='profile')profileStep()
 }));
 $('xp').textContent=xp;
