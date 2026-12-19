@@ -386,10 +386,18 @@ async function api(r,e){
         const raw=await aiText(e,[{role:"system",content:"Ты доброжелательный преподаватель. Только простой русский язык и валидный JSON без markdown."},{role:"user",content:prompt}],700);
         const rawText=String(raw).replace(/^\\s*```(?:json)?\\s*/i,"").replace(/\\s*```\\s*$/,"").trim();
         const jsonStart=rawText.indexOf("{"),jsonEnd=rawText.lastIndexOf("}");
-        if(jsonStart<0||jsonEnd<=jsonStart)throw new Error("Tutor AI returned no JSON object");
-        const parsed=JSON.parse(rawText.slice(jsonStart,jsonEnd+1));
+        let parsed;
+        try{
+          if(jsonStart<0||jsonEnd<=jsonStart)throw new Error("Tutor AI returned no JSON object");
+          parsed=JSON.parse(rawText.slice(jsonStart,jsonEnd+1));
+        }catch(parseErr){
+          const plain=rawText.replace(/^[\s`"'“”]+|[\s`"'“”]+$/g,"").slice(0,1800);
+          if(!plain)throw parseErr;
+          parsed={speech:plain,explanation:plain,example:"Попробуй привести свой пример из жизни и проверить, подходит ли к нему это правило.",steps:[{title:"Главная мысль",detail:plain.slice(0,220)}]};
+        }
         const steps=Array.isArray(parsed.steps)?parsed.steps.slice(0,5).map(x=>({title:String(x.title||"Шаг").slice(0,80),detail:String(x.detail||"").slice(0,220)})):[];
-        return json({speech:String(parsed.speech||parsed.explanation||"Давай разберём это по шагам."),explanation:String(parsed.explanation||"").slice(0,1800),example:String(parsed.example||"").slice(0,700),steps});
+        if(!steps.length)steps.push({title:"Главная мысль",detail:String(parsed.explanation||parsed.speech||"Разберём правило на примере.").slice(0,220)});
+        return json({speech:String(parsed.speech||parsed.explanation||"Давай разберём это по шагам.").slice(0,1800),explanation:String(parsed.explanation||parsed.speech||"").slice(0,1800),example:String(parsed.example||"Попробуй применить правило к похожей ситуации.").slice(0,700),steps,ai:true});
       }catch(err){
         console.error("Tutor explanation failed",err);
         return json({error:"Кот сейчас не смог подготовить объяснение. Попробуй ещё раз."},503);
