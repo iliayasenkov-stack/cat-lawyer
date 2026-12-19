@@ -244,7 +244,8 @@ const catRealFiles={teacher:1,curious:1,calm:1,happy:1,celebrate:1,excited:1,sad
 const catRealCache={};
 const mentorMoodAsset={teacher:[0,0],confident:[1,0],explaining:[2,0],celebrate:[3,0],curious:[0,1],surprised:[1,1],strict:[2,1],calm:[3,1],sleepy:[0,2],tired:[1,2],happy:[2,2],smart:[3,2],think:[0,1],serious:[2,1],sad:[1,1],excited:[3,0]};
 async function loadRealCat(){return '/assets/cat-emotions-hd-final.webp?v=final1'}
-let xp=Math.max(0,Number(localStorage.getItem('cl_xp')||0)||0),calibration=0,calScore=0,calResults=[],selected=new Set(state.subjects||[]),plan=readLocal('cl_learning_plan'),current=null,currentSubject='',answered=false,lessonNo=Number(localStorage.getItem('cl_lesson_no')||0),catUrl='',wrongStreak=0,serverReady=false;
+let xp=Math.max(0,Number(localStorage.getItem('cl_xp')||0)||0),calibration=0,calScore=0,calResults=[],selected=new Set(Array.isArray(state.subjects)?state.subjects:[]),plan=readLocal('cl_learning_plan'),current=null,currentSubject='',answered=false,lessonNo=Math.max(0,Number(localStorage.getItem('cl_lesson_no')||0)||0),catUrl='',wrongStreak=0,serverReady=false;
+if(!plan||typeof plan!=='object'||Array.isArray(plan))plan=null;
 
 (async()=>{const src='/assets/cat-emotions-hd-final.webp?v=final1';document.querySelectorAll('.cat-real-image').forEach(i=>{i.src=src;i.style.display='block';i.style.visibility='visible';i.style.opacity='1';i.style.left='0';i.style.top='0';});const m=document.getElementById('modalCatImage');if(m){m.src=src;m.style.display='block';m.style.left='0';m.style.top='0';}})();
 function saveLocal(){
@@ -555,8 +556,8 @@ async function buildPlan(){
 function showPlan(){
  $('mentorPanel')?.classList.remove('mentor-pending');
  $('mentorStart')?.removeAttribute('disabled');
- const days=(plan.days||[]).slice(0,5);$('modalStep').textContent='ПЛАН ГОТОВ';$('modalTitle').textContent='Твоя программа готова 😼';$('modalDesc').textContent=plan.summary||'Будем двигаться от понимания к практике.';
- $('modalBody').innerHTML='<div class="plan">'+days.map(d=>'<div class="day"><b>ДЕНЬ '+d.day+'</b><h4>'+d.focus+'</h4><p>'+((d.lessons||[]).slice(0,3).map(x=>x.title+' · '+x.type).join('<br>')||'Теория → практика → кейс')+'</p></div>').join('')+'</div><div class="actions"><span></span><button type="button" class="btn primary" data-action="start">Начать обучение →</button></div>';
+ const days=(plan.days||[]).slice(0,5);$('modalStep').textContent='ПЛАН ГОТОВ';$('modalTitle').textContent='Твоя программа готова 😼';$('modalDesc').textContent=String(plan.summary||'Будем двигаться от понимания к практике.');
+ $('modalBody').innerHTML='<div class="plan">'+days.map(d=>'<div class="day"><b>ДЕНЬ '+escapeHtml(d.day)+'</b><h4>'+escapeHtml(d.focus)+'</h4><p>'+((d.lessons||[]).slice(0,3).map(x=>escapeHtml(x.title)+' · '+escapeHtml(x.type)).join('<br>')||'Теория → практика → кейс')+'</p></div>').join('')+'</div><div class="actions"><span></span><button type="button" class="btn primary" data-action="start">Начать обучение →</button></div>';
  cat('celebrate','Готово. Я прошёлся по твоему уровню. Теперь можно начинать 😼');
 }
 function startLearning(){
@@ -647,7 +648,7 @@ async function loadLesson(){
  const difficulty=getAdaptiveDifficulty();
  $('app').innerHTML='<div class="intro"><div class="cat small"><div class="cat-direct" role="img" aria-label="Кот-юрист"><div class="cat-base" aria-hidden="true"></div></div></div><div><h2>Готовлю урок…</h2><p>AI сопоставляет твой профиль, ошибки и уже пройденные задания.</p></div></div>';
  try{
-  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),7000);
+  const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),85000);
   const r=await fetch('/api/learn/lesson',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',signal:controller.signal,body:JSON.stringify({
   subject,
   skill:adaptiveSkill,
@@ -673,7 +674,7 @@ function clientIllustration(){
 function renderClientCase(){
  const c=current.client||{};
  const docs=Array.isArray(c.documents)?c.documents:[];
- const q=String(current.question||c.question||'').replace(/</g,'&lt;');
+ const q=escapeHtml(current.question||c.question||'');
  $('app').innerHTML='<section class="client-case" id="clientCase"><div class="client-scene">'+clientIllustration()+'<div class="client-caption"><b>'+escapeHtml(c.name||'Клиент')+'</b><span>входит в кабинет и передаёт тебе документы</span></div></div><div class="client-actions"><button type="button" class="btn primary" data-action="acceptClient">Принять клиента и документы →</button></div><div id="clientQuestion" class="client-question hidden"><div class="kicker">'+escapeHtml(current.subject||currentSubject)+'</div><h2>Вопрос клиента</h2><p>'+q+'</p><div class="client-doc-row"><button type="button" class="btn" data-action="documents">Посмотреть документы</button><span>'+docs.length+' документ(а) по делу</span></div><div class="case"><b>Твоя задача:</b> '+escapeHtml(c.task||current.context||'Проанализируй ситуацию и сформулируй юридически обоснованный вывод.')+'</div><label style="display:block;margin-top:14px;font-size:10px;font-weight:900;letter-spacing:.08em;color:#8b5f52">ТВОЙ ОТВЕТ</label><textarea class="textarea" id="answerText" placeholder="Сначала изучи документы, затем напиши юридический ответ…"></textarea><div id="feedback"></div><div class="actions"><button type="button" class="btn" data-action="reset">Настроить заново</button><button type="button" class="btn primary" id="next" data-action="check">Проверить ответ →</button></div></div></section>';
 }
 function renderDocuments(){
@@ -687,11 +688,11 @@ function renderLesson(subject){
  if(!isWritten&&Array.isArray(current.answers)){
   const order=shuffleOrder(current.answers.length);current._displayAnswers=order.map(i=>current.answers[i]);current._displayCorrect=order.indexOf(Number(current.correct)||0);
  }
- let html='<div class="intro"><div class="cat small"><div class="cat-direct" role="img" aria-label="Кот-юрист"><div class="cat-base" aria-hidden="true"></div></div></div><div><div class="kicker">'+subject+' · '+type.toUpperCase()+'</div><h2>'+q+'</h2><p>Подумай самостоятельно. После ответа я покажу не только результат, но и юридическое обоснование.</p></div></div>';
+ let html='<div class="intro"><div class="cat small"><div class="cat-direct" role="img" aria-label="Кот-юрист"><div class="cat-base" aria-hidden="true"></div></div></div><div><div class="kicker">'+escapeHtml(subject)+' · '+escapeHtml(String(type).toUpperCase())+'</div><h2>'+escapeHtml(q)+'</h2><p>Подумай самостоятельно. После ответа я покажу не только результат, но и юридическое обоснование.</p></div></div>';
  if(isWritten){
-  html+='<div class="case">'+(current.context||'Сформулируй правовой вывод как юрист.')+'</div><label style="display:block;margin-top:14px;font-size:10px;font-weight:900;letter-spacing:.08em;color:#8b5f52">ТВОЙ ОТВЕТ</label><textarea class="textarea" id="answerText" placeholder="Укажи факты, правоотношение, применимое правило, доказательства и вывод…"></textarea>'
+  html+='<div class="case">'+escapeHtml(current.context||'Сформулируй правовой вывод как юрист.')+'</div><label style="display:block;margin-top:14px;font-size:10px;font-weight:900;letter-spacing:.08em;color:#8b5f52">ТВОЙ ОТВЕТ</label><textarea class="textarea" id="answerText" placeholder="Укажи факты, правоотношение, применимое правило, доказательства и вывод…"></textarea>'
  }else{
-  html+='<div class="choices">'+(current._displayAnswers||current.answers||[]).map((x,i)=>'<button type="button" class="choice" data-action="lessonChoice" data-i="'+i+'"><span class="letter">'+String.fromCharCode(65+i)+'</span><span>'+x+'</span></button>').join('')+'</div>'
+  html+='<div class="choices">'+(current._displayAnswers||current.answers||[]).map((x,i)=>'<button type="button" class="choice" data-action="lessonChoice" data-i="'+i+'"><span class="letter">'+String.fromCharCode(65+i)+'</span><span>'+escapeHtml(x)+'</span></button>').join('')+'</div>'
  }
  html+='<div id="feedback"></div><div class="actions"><button type="button" class="btn" data-action="reset">Настроить заново</button><button class="btn primary" id="next" data-action="'+(type==='mcq'?'next':'check')+'" '+(type==='mcq'?'disabled':'')+'>'+((type==='mcq')?'Перейти дальше →':'Проверить ответ →')+'</button></div>';
  $('app').innerHTML='<div class="lesson">'+html+'</div>';setMentorMood(document.querySelector('.cat-direct'),'smart');
@@ -765,17 +766,25 @@ async function tutorSay(text){
  try{
   const cacheKey=selectedPersonality()+'|'+msg;let blob=window.__catTtsKey===cacheKey?window.__catTtsBlob:null;
   if(!blob){
-   const voiceController=new AbortController(),voiceTimer=setTimeout(()=>voiceController.abort(),30000);let r,blob;try{r=await fetch('/api/learn/speak',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',signal:voiceController.signal,body:JSON.stringify({text:msg,personality:selectedPersonality()})});if(!r.ok){let d={};try{d=await r.json()}catch{}throw new Error(d.error||'Голосовой движок недоступен')}blob=await r.blob();}finally{clearTimeout(voiceTimer)}
-   if(!r.ok){let d={};try{d=await r.json()}catch{}throw new Error(d.error||'Голосовой движок недоступен')}
-   blob=await r.blob();if(!blob.size)throw new Error('Пустой аудиофайл');
-   window.__catTtsKey=cacheKey;window.__catTtsBlob=blob;
+   const voiceController=new AbortController(),voiceTimer=setTimeout(()=>voiceController.abort(),30000);
+   try{
+    const r=await fetch('/api/learn/speak',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',signal:voiceController.signal,body:JSON.stringify({text:msg,personality:selectedPersonality()})});
+    if(!r.ok){let d={};try{d=await r.json()}catch{}throw new Error(d.error||'Голосовой движок недоступен')}
+    blob=await r.blob();if(!blob.size)throw new Error('Пустой аудиофайл');
+    window.__catTtsKey=cacheKey;window.__catTtsBlob=blob;
+   }finally{clearTimeout(voiceTimer)}
   }
   if(window.__catAudio){window.__catAudio.pause();if(window.__catAudioUrl)URL.revokeObjectURL(window.__catAudioUrl)}
-  window.__catAudioUrl=URL.createObjectURL(blob);const audio=new Audio(window.__catAudioUrl);window.__catAudio=audio;
-  audio.onended=()=>{$('tutorStatus').textContent='Кот закончил говорить.';URL.revokeObjectURL(window.__catAudioUrl);window.__catAudioUrl=null};
-  audio.onerror=()=>{$('tutorStatus').textContent='Не удалось воспроизвести аудио. Попробуй ещё раз.'};
+  const audioUrl=URL.createObjectURL(blob);window.__catAudioUrl=audioUrl;const audio=new Audio(audioUrl);window.__catAudio=audio;
+  const cleanup=()=>{URL.revokeObjectURL(audioUrl);if(window.__catAudioUrl===audioUrl)window.__catAudioUrl=null};
+  audio.onended=()=>{$('tutorStatus').textContent='Кот закончил говорить.';cleanup()};
+  audio.onerror=()=>{$('tutorStatus').textContent='Не удалось воспроизвести аудио. Попробуй ещё раз.';cleanup()};
   await audio.play();$('tutorStatus').textContent='Кот говорит своим голосом…';return;
- }catch(e){console.warn('MiniMax voice unavailable; falling back to device speech',e)}
+ }catch(e){
+  console.warn('MiniMax voice unavailable; falling back to device speech',e);
+  if(window.__catAudio){window.__catAudio.pause();window.__catAudio=null}
+  if(window.__catAudioUrl){URL.revokeObjectURL(window.__catAudioUrl);window.__catAudioUrl=null}
+ }
  if(!('speechSynthesis'in window)||typeof SpeechSynthesisUtterance==='undefined'){$('tutorStatus').textContent='Голосовой сервис недоступен на сервере и на устройстве. Попробуй позже.';return}
  const synth=window.speechSynthesis;synth.cancel();
  waitSpeechVoices().then(voices=>{const chunks=msg.match(/[^.!?]+[.!?]*/g)||[msg];let index=0;
