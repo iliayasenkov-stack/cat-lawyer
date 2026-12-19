@@ -197,7 +197,7 @@ opacity:.85;pointer-events:none}
  .mentor .cat,.mentor:not(.mentor-pending) .cat{width:250px!important;height:300px!important}
  .mentor-start{font-size:16px!important}
 }
-</style></head>
+</style><style id="learning-achievements-style">.learning-stats{display:flex;gap:10px;align-items:stretch}.learning-stats .xp{min-width:105px;padding:12px 14px}.learning-stats .xp b{font-size:23px}.learning-stats .xp span{font-size:9px}@media(max-width:850px){.hero{align-items:flex-start}.learning-stats{margin-top:14px;flex-wrap:wrap}.learning-stats .xp{flex:1;min-width:90px}}@media(max-width:480px){.learning-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.learning-stats .xp{min-width:0;padding:10px 6px}.learning-stats .xp b{font-size:20px}.learning-stats .xp span{font-size:8px}}</style></head>
 <body>
 <header class="learn-header">
   <div class="learn-brand">
@@ -221,7 +221,7 @@ opacity:.85;pointer-events:none}
   <div class="sidebar-sign"><img src="/assets/cat-lawyer-logo.svg?v=4" alt="Cat Lawyer"><span>С любовью<br>от Cat Lawyer ♡</span></div>
 </aside>
 <main class="learn-page"><div class="academy">
-<header class="hero"><div><span class="pill">CAT LAWYER · АКАДЕМИЯ</span><h1>Изучай язык права</h1><p>Не зубри определения. Кот объяснит тему, проверит понимание, даст кейс и будет перестраивать обучение по твоим ошибкам.</p></div><div class="xp"><b id="xp">0</b><span>XP · твой прогресс</span></div></header>
+<header class="hero"><div><span class="pill">CAT LAWYER · АКАДЕМИЯ</span><h1>Изучай язык права</h1><p>Не зубри определения. Кот объяснит тему, проверит понимание, даст кейс и будет перестраивать обучение по твоим ошибкам.</p></div><div class="learning-stats" aria-label="Учебные достижения"><div class="xp"><b id="xp">0</b><span>XP · твой прогресс</span></div><div class="xp"><b id="learningLevel">1</b><span>УРОВЕНЬ</span></div><div class="xp"><b id="learningStreak">0</b><span>ДНЕЙ ПОДРЯД 🔥</span></div></div></header>
 <div class="workspace">
 <aside class="mentor mentor-pending" id="mentorPanel"><div class="cat" id="mentorCat"><div class="cat-direct" role="img" aria-label="Кот-юрист"><div class="cat-base" aria-hidden="true"><img class="cat-real-image" src="/assets/cat-emotions-hd-final.webp?v=final1" alt="Кот-юрист"></div></div></div><div class="speech"><b id="mentorName">КОТ-НАСТАВНИК</b><span id="speech">Сначала пройди диагностику — потом я подберу тебе обучение.</span></div><div class="mentor-cta"><button type="button" class="mentor-start" id="mentorStart" data-action="start">Начать обучение →</button></div><div class="mood" id="mood">ДИАГНОСТИКА</div><div class="tutor-controls"><button type="button" class="btn light" data-action="tutorMic">🎙 Спросить голосом</button><button type="button" class="btn light" data-action="tutorExplain">🧠 Объяснить и нарисовать</button><button type="button" class="btn light" data-action="tutorSpeak">🔊 Озвучить кота</button></div><div id="tutorStatus" class="tutor-status" aria-live="polite">Голосовой режим готов. Выбери характер Кота.</div><section class="cat-style-picker" aria-label="Характер кота"><b>ХАРАКТЕР КОТА</b><div class="cat-style-options"><button type="button" class="cat-style-option" data-action="catStyle" data-v="hard"><strong>😾 Жёсткий</strong><span>Громко возмущается, резко подшучивает и может использовать шуточные оскорбления без унижения.</span></button><button type="button" class="cat-style-option" data-action="catStyle" data-v="medium"><strong>😼 Средний</strong><span>Эмоциональный и строгий, иногда повышает голос, но не оскорбляет.</span></button><button type="button" class="cat-style-option" data-action="catStyle" data-v="classic"><strong>😺 Классический</strong><span>Спокойно, доброжелательно и последовательно объясняет материал.</span></button></div></section></aside>
 <section class="main">
@@ -249,12 +249,33 @@ let activeLearningOwner=localStorage.getItem('cl_learning_owner')||null;
 if(!plan||typeof plan!=='object'||Array.isArray(plan))plan=null;
 
 (async()=>{const src='/assets/cat-emotions-hd-final.webp?v=final1';document.querySelectorAll('.cat-real-image').forEach(i=>{i.src=src;i.style.display='block';i.style.visibility='visible';i.style.opacity='1';i.style.left='0';i.style.top='0';});const m=document.getElementById('modalCatImage');if(m){m.src=src;m.style.display='block';m.style.left='0';m.style.top='0';}})();
+function learningLevel(){return 1+Math.floor(Math.max(0,Number(xp)||0)/100)}
+function updateLearningStats(){
+ const level=$('learningLevel'),streak=$('learningStreak');
+ if($('xp'))$('xp').textContent=String(xp);
+ if(level)level.textContent=String(learningLevel());
+ if(streak)streak.textContent=String(Math.max(0,Number(state.studyStreak)||0));
+}
+function registerStudyDay(){
+ const now=new Date(),today=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
+ const dates=Array.isArray(state.studyDates)?state.studyDates.filter(x=>/^\\d{4}-\\d{2}-\\d{2}$/.test(x)).sort():[];
+ const last=dates[dates.length-1];
+ if(last!==today){
+  const prev=new Date(now.getFullYear(),now.getMonth(),now.getDate()-1);
+  const yesterday=[prev.getFullYear(),String(prev.getMonth()+1).padStart(2,'0'),String(prev.getDate()).padStart(2,'0')].join('-');
+  state.studyStreak=last===yesterday?Math.max(0,Number(state.studyStreak)||0)+1:1;
+  state.bestStudyStreak=Math.max(Number(state.bestStudyStreak)||0,state.studyStreak);
+  dates.push(today);
+ }
+ state.studyDates=dates.slice(-365);
+ state.lastStudyDate=today;
+}
 function saveLocal(){
  localStorage.setItem('cl_onboard',JSON.stringify(state));
  localStorage.setItem('cl_xp',String(xp));
  localStorage.setItem('cl_lesson_no',String(lessonNo));
  if(plan)localStorage.setItem('cl_learning_plan',JSON.stringify(plan));
- $('xp').textContent=xp;
+ updateLearningStats();
 }
 let serverSaveTimer=null;
 function save(){
@@ -708,7 +729,9 @@ function renderLesson(subject){
 }
 function escapeHtml(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function finish(ok,feedback,analysis){
+ if(answered)return;
  answered=true;
+ registerStudyDay();
  const a=analysis||{};
  const score=Number.isFinite(Number(a.score))?Math.max(0,Math.min(100,Number(a.score))):(ok?100:0);
  recordLessonScore(score);
@@ -901,8 +924,8 @@ document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{
  if(b.dataset.tab==='reset'){localStorage.removeItem('cl_onboard');localStorage.removeItem('cl_learning_plan');localStorage.removeItem('cl_lesson_no');localStorage.removeItem('cl_xp');state={type:'',course:'',level:'',goal:'',subjects:[],started:false,calibrated:false,lessonHistory:[],catStyle:'classic'};selected=new Set();plan=null;lessonNo=0;xp=0;save();renderWelcome();cat('teacher','Готово. Настройки сброшены. Теперь можно начать обучение заново.')}
  else if(b.dataset.tab==='profile')profileStep()
 }));
-$('xp').textContent=xp;
-async function boot(){await restoreProgress();renderWelcome();loadCat();setCatStyle(state.catStyle||'classic')}
+updateLearningStats();
+async function boot(){await restoreProgress();updateLearningStats();renderWelcome();loadCat();setCatStyle(state.catStyle||'classic')}
 boot();
 </script>
 </body></html>
