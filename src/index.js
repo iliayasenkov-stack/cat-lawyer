@@ -196,7 +196,6 @@ async function ensureSchema(db){
   await add("conversations","created_at","TEXT DEFAULT ''");
   await add("conversations","conversation_id","TEXT");
   await db.prepare("UPDATE conversations SET conversation_id=id WHERE conversation_id IS NULL OR conversation_id=''").run();
-  try{const authTables=await tableInfo("cl_auth_users");if(authTables.length)await db.prepare("UPDATE conversations SET user_id=(SELECT a.id FROM cl_auth_users a JOIN users u ON lower(a.email)=lower(u.email) WHERE u.id=conversations.user_id LIMIT 1) WHERE EXISTS(SELECT 1 FROM cl_auth_users a JOIN users u ON lower(a.email)=lower(u.email) WHERE u.id=conversations.user_id)").run()}catch(err){console.error("Legacy history migration skipped",err)}
 
   await safeIndex("CREATE INDEX IF NOT EXISTS conversations_user_created_idx ON conversations(user_id,created_at DESC,id DESC)");
   await safeIndex("CREATE INDEX IF NOT EXISTS conversations_thread_idx ON conversations(user_id,conversation_id,created_at ASC,id ASC)");
@@ -210,6 +209,25 @@ async function ensureSchema(db){
   await add("learn_progress","plan_json","TEXT DEFAULT ''");
   await add("learn_progress","created_at","TEXT DEFAULT ''");
   await add("learn_progress","updated_at","TEXT DEFAULT ''");
+  await db.prepare("CREATE TABLE IF NOT EXISTS learn_plans (user_id TEXT PRIMARY KEY,plan_json TEXT NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS learn_profiles (user_id TEXT PRIMARY KEY,profile_json TEXT NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+  try{
+    const authTables=await tableInfo("cl_auth_users");
+    if(authTables.length){
+      const pairs=(await db.prepare("SELECT a.id AS auth_id,u.id AS legacy_id FROM cl_auth_users a JOIN users u ON lower(a.email)=lower(u.email) WHERE a.id<>u.id").all()).results||[];
+      for(const pair of pairs){
+        await db.batch([
+          db.prepare("UPDATE cl_auth_sessions SET user_id=? WHERE user_id=?").bind(pair.legacy_id,pair.auth_id),
+          db.prepare("UPDATE conversations SET user_id=? WHERE user_id=?").bind(pair.legacy_id,pair.auth_id),
+          db.prepare("UPDATE learn_progress SET user_id=? WHERE user_id=?").bind(pair.legacy_id,pair.auth_id),
+          db.prepare("UPDATE learn_plans SET user_id=? WHERE user_id=?").bind(pair.legacy_id,pair.auth_id),
+          db.prepare("UPDATE learn_profiles SET user_id=? WHERE user_id=?").bind(pair.legacy_id,pair.auth_id),
+          db.prepare("UPDATE cl_auth_users SET id=? WHERE id=?").bind(pair.legacy_id,pair.auth_id)
+        ]);
+      }
+      await db.prepare("INSERT INTO users(id,name,email,password_hash,password_salt,created_at,plan) SELECT a.id,a.name,a.email,a.password_hash,a.password_salt,a.created_at,a.plan FROM cl_auth_users a WHERE NOT EXISTS(SELECT 1 FROM users u WHERE u.id=a.id OR lower(u.email)=lower(a.email))").run();
+    }
+  }catch(err){console.error("Auth-to-legacy user mirror migration failed",err)}
 
   await db.prepare("CREATE TABLE IF NOT EXISTS reviews (id TEXT PRIMARY KEY,name TEXT,text TEXT,rating INTEGER DEFAULT 5,approved INTEGER DEFAULT 0,created_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
   await add("reviews","name","TEXT DEFAULT 'Пользователь Cat Lawyer'");
