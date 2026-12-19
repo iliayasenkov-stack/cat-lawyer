@@ -248,14 +248,19 @@ async function api(r,e){
   try{
     if(p==="/api/auth/register"&&r.method==="POST"){
       if(limited(r,"register:"+requestIP(r),5,600000))return json({error:"Слишком много попыток регистрации. Попробуйте позже."},429);
+       await ensureSchemaOnce(e.DB);
       const b=await r.json(),name=String(b.name||"").trim().slice(0,80),email=String(b.email||"").trim().toLowerCase(),pw=String(b.password||"");
       if(name.length<2||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||pw.length<10||pw.length>128)return json({error:"Укажите имя, корректную почту и пароль от 10 до 128 символов."},400);
       let salt,hash,id;
       try {
         salt=b64u(crypto.getRandomValues(new Uint8Array(16)));
         hash=await passHash(pw,salt,600000);
-        id=crypto.randomUUID();
-        await e.DB.prepare("INSERT INTO cl_auth_users(id,name,email,password_hash,password_salt,plan,password_iterations) VALUES(?,?,?,?,?,?,?)").bind(id,name,email,hash,salt,"Не выбран",600000).run();
+         const legacy=await e.DB.prepare("SELECT id FROM users WHERE lower(email)=lower(?)").bind(email).first();
+         id=legacy?.id||crypto.randomUUID();
+         await e.DB.batch([
+           e.DB.prepare("INSERT INTO cl_auth_users(id,name,email,password_hash,password_salt,plan,password_iterations) VALUES(?,?,?,?,?,?,?)").bind(id,name,email,hash,salt,"Не выбран",600000),
+           e.DB.prepare("INSERT INTO users(id,name,email,password_hash,password_salt,plan) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email,password_hash=excluded.password_hash,password_salt=excluded.password_salt").bind(id,name,email,hash,salt,"Не выбран")
+         ]);
       } catch(err) {
         console.error("Cat Lawyer registration insert error",err);
         const msg=String(err?.message||"");
