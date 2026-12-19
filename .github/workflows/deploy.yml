@@ -2,7 +2,7 @@ name: Deploy Cat Lawyer to Cloudflare Pages
 # deployment trigger: 2026-11-22
 
 concurrency:
-  group: cat-lawyer-pages-deploy
+  group: cat-lawyer-pages-deploy-v2
   cancel-in-progress: true
 
 on:
