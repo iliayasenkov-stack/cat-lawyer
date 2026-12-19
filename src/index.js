@@ -540,33 +540,45 @@ async function api(r,e){
         if(type==="case"&&(!item.client||!Array.isArray(item.client.documents)||!item.client.documents.length))throw new Error("Case lesson must include client documents");
         const audit=await aiText(e,[{role:"system",content:"Проверь учебное задание как строгий редактор юридического экзамена. Верни только JSON: {ok:boolean,issues:string[],fix:string}. Считай ошибкой выдуманную статью, неверное правило, слишком однозначный вывод без фактов, повторяющуюся подсказку в вариантах или вариант ответа, который заметно длиннее/детальнее остальных и поэтому выдаёт правильный ответ. Для mcq сравни длину и структуру всех вариантов. Для case проверь наличие конкретного клиента и хотя бы одного содержательного документа, соответствующего фабуле и уровню студента; документ не должен содержать готовый ответ."},{role:"user",content:"Последние вопросы студента: "+JSON.stringify(recent)+"\nСгенерированное задание: "+JSON.stringify(item)}],500);
         const a=parseModelJson(audit);
+        if(typeof a.ok!=="boolean")throw new Error("AI audit returned no boolean verdict");
+        if(!Array.isArray(a.issues))a.issues=[];
+        let optionsRepaired=false;
         if(item.type==="mcq"&&Array.isArray(item.answers)&&item.answers.length===4){
           const lengths=item.answers.map(x=>String(x||"").trim().split(/\s+/).filter(Boolean).length);
           const min=Math.min(...lengths),max=Math.max(...lengths);
-          if(min<1||max-min>1||max/min>1.1){
+          const charLengths=item.answers.map(x=>String(x||"").replace(/\s/g,"").length),minChars=Math.min(...charLengths),maxChars=Math.max(...charLengths);
+          if(min<1||max-min>1||max/min>1.1||minChars<1||maxChars/minChars>1.15){
             const repairRaw=await aiText(e,[
               {role:"system",content:"Ты редактор экзаменационных тестов по праву. Верни только JSON {answers:string[],correct:number}. Перепиши 4 варианта так, чтобы ВСЕ четыре имели ровно одинаковое число слов. Сначала выбери общее число слов, затем перепиши каждый вариант под него. Нельзя оставлять разницу даже в одно слово. Правильный вариант не должен быть самым длинным или подробным. Сохрани юридический смысл."},
               {role:"user",content:"Вопрос: "+String(item.question||"")+"\nВарианты: "+JSON.stringify(item.answers)+"\nПравильный индекс: "+String(item.correct)}
             ],500);
             const repaired=parseModelJson(repairRaw);
-            if(Array.isArray(repaired.answers)&&repaired.answers.length===4&&repaired.answers.every(x=>typeof x==="string"&&x.trim())){item.answers=repaired.answers.map(x=>String(x).trim());}
+            if(Array.isArray(repaired.answers)&&repaired.answers.length===4&&repaired.answers.every(x=>typeof x==="string"&&x.trim())){item.answers=repaired.answers.map(x=>String(x).trim());optionsRepaired=true;}
           }
           const ls=item.answers.map(x=>String(x||"").trim().split(/\s+/).filter(Boolean).length),mn=Math.min(...ls),mx=Math.max(...ls);
-          if(mx-mn>0||mx/mn>1.1)a.ok=false,a.issues=[...(a.issues||[]),"Варианты ответа должны иметь одинаковое число слов и сопоставимую длину."];
+          const cs=item.answers.map(x=>String(x||"").replace(/\s/g,"").length),cmn=Math.min(...cs),cmx=Math.max(...cs);
+          if(mx-mn>0||cmn<1||cmx/cmn>1.15)a.ok=false,a.issues=[...(a.issues||[]),"Варианты ответа должны иметь одинаковое число слов и сопоставимую длину."];
+          if(optionsRepaired){
+            const finalAuditRaw=await aiText(e,[{role:"system",content:"Проверь финальную версию юридического теста после редактирования. Верни только JSON {ok:boolean,issues:string[]}. Проверь правильность нормы и правильного ответа, соответствие индекса правильному варианту, отсутствие подсказок и одинаковую длину вариантов."},{role:"user",content:"Вопрос: "+item.question+"\nВарианты: "+JSON.stringify(item.answers)+"\nИндекс правильного ответа: "+item.correct+"\nКонтекст: "+item.context}],450);
+            const finalAudit=parseModelJson(finalAuditRaw);
+            if(typeof finalAudit.ok!=="boolean")throw new Error("Final AI audit returned no verdict");
+            a.ok=finalAudit.ok;a.issues=Array.isArray(finalAudit.issues)?finalAudit.issues:[];
+          }
         }
         if(!a.ok){
           const issues=Array.isArray(a.issues)?a.issues:[];
           const onlyLengthIssue=issues.length>0&&issues.every(x=>/длин|вариант.*ответ|число слов|длину/i.test(String(x)));
           if(onlyLengthIssue&&item.type==="mcq"&&Array.isArray(item.answers)&&item.answers.length===4){
             const ls=item.answers.map(x=>String(x||"").trim().split(/\s+/).filter(Boolean).length),mn=Math.min(...ls),mx=Math.max(...ls);
-            if(mx===mn)a.ok=true;
+            const cs=item.answers.map(x=>String(x||"").replace(/\s/g,"").length),cmn=Math.min(...cs),cmx=Math.max(...cs);
+            if(mx===mn&&cmn>0&&cmx/cmn<=1.15)a.ok=true;
           }
           if(!a.ok)throw new Error("AI legal audit failed: "+issues.join("; "));
         }
         if(item.type==="mcq"&&Array.isArray(item.answers)&&item.answers.length===4){
           const ls=item.answers.map(x=>String(x||"").trim().split(/\s+/).filter(Boolean).length);
-          const mn=Math.min(...ls),mx=Math.max(...ls);
-          if(mx-mn>0||mx/Math.max(1,mn)>1.1){throw new Error("MCQ options remain distinguishable by length.");}
+          const mn=Math.min(...ls),mx=Math.max(...ls),cs=item.answers.map(x=>String(x||"").replace(/\s/g,"").length),cmn=Math.min(...cs),cmx=Math.max(...cs);
+          if(mx-mn>0||cmn<1||cmx/cmn>1.15){throw new Error("MCQ options remain distinguishable by length.");}
           const ci=Math.max(0,Math.min(3,Number(item.correct)||0));
           const order=[0,1,2,3];
           for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
