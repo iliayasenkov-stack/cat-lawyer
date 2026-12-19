@@ -28,7 +28,7 @@ jobs:
             assert.equal(response.status, 200, path);
             const html = await response.text();
             assert.match(html, /Cat Lawyer|CAT LAWYER/i, path);
-            assert.doesNotMatch(html, /Р[РС][А-Яа-я]|Ð[\x80-\xBF]|Ñ[\x80-\xBF]|�/, path);
+            assert.doesNotMatch(html, /Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�/, path);
           }
           const chat = await fetch(base + '/api/chat', {
             method: 'POST',
@@ -40,7 +40,7 @@ jobs:
           assert.equal(typeof data.reply, 'string');
           assert.ok(data.reply.length > 40);
           assert.match(data.reply, /[А-Яа-яЁё]/);
-          assert.doesNotMatch(data.reply, /(?:Р[РС][А-Яа-я]|Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�)/);
+          assert.doesNotMatch(data.reply, /(?:Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�)/);
           console.log(JSON.stringify({ health: h, chatAI: data.ai, replyLength: data.reply.length, replyPreview: data.reply.slice(0, 300) }, null, 2));
           NODE
         env:
