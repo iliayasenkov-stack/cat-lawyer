@@ -125,7 +125,7 @@ async function aiText(e,messages,max_tokens=420){
     try{
       const input={messages,max_tokens,temperature:.35,...model.options};
       const call=e.ai.run(model.id,input);
-      const out=await Promise.race([call,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(model.id+" timed out")),8000)})]);
+      const out=await Promise.race([call,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(model.id+" timed out after 5.5s")),5500)})]);
       clearTimeout(timer);
       const response=typeof out==="string"?out:(out?.response||out?.result?.response||out?.choices?.[0]?.message?.content||out?.result?.choices?.[0]?.message?.content||out?.output_text||out?.result?.output_text||"");
       if(response&&String(response).trim())return String(response).trim();
