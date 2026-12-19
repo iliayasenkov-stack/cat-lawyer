@@ -3,14 +3,14 @@ const m=document.getElementById('messages'),q=document.getElementById('q'),sendB
 let activeConversationId=null,isLoggedIn=false;
 function formatReply(t){const esc=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));return esc(t).replace(/^\s*(\d+)\)\s*«?([^»\n]+)»?\s*$/gm,'<strong>$1. $2</strong>').replace(/^\s*[-•]\s+/gm,'• ').replace(/\n/g,'<br>')}
 function add(t,c,formatted=false,source=''){let d=document.createElement('div');d.className='msg '+c;if(formatted)d.innerHTML=formatReply(t);else d.textContent=t;m.appendChild(d);if(c==='bot'&&source){let actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:-3px 0 10px';let doc=document.createElement('a');doc.className='btn light';doc.textContent='Составить документ';doc.href='/documents.html?situation='+encodeURIComponent(source);actions.appendChild(doc);m.appendChild(actions)}m.scrollTop=m.scrollHeight}
-function resetChat(){activeConversationId=null;m.innerHTML='<div class="msg bot">Новая консультация. Расскажи, что произошло.</div>';q.value='';q.focus()}
+function resetChat(){activeConversationId=null;history.replaceState({},'',location.pathname);m.innerHTML='<div class="msg bot">Новая консультация. Расскажи, что произошло.</div>';q.value='';q.focus()}
 async function loadHistory(){
  try{
   const me=await fetch('/api/auth/me',{credentials:'same-origin',cache:'no-store'}),md=await me.json();isLoggedIn=!!md.user;
-  if(!isLoggedIn)return;
+  if(!isLoggedIn){add('Войди в аккаунт, чтобы сохранять и просматривать историю консультаций.','bot');return;}
   const r=await fetch('/api/history',{credentials:'same-origin',cache:'no-store'});if(!r.ok)throw new Error('history');
   const d=await r.json(),items=d.items||[];
-  if(!items.length)return;
+  if(!items.length){const empty=document.createElement('div');empty.className='msg bot';empty.textContent='Сохранённых консультаций пока нет. Новые обращения будут появляться здесь.';m.appendChild(empty);return;}
   const selected=new URLSearchParams(location.search).get('conversation');
   const thread=selected||items[0].conversation_id||items[0].id;
   const threadItems=items.filter(x=>(x.conversation_id||x.id)===thread).sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id));
@@ -31,7 +31,7 @@ async function send(){
   let d=await r.json().catch(()=>({}));
   if(!r.ok){w.textContent=d.error||'Не удалось получить ответ прямо сейчас. Попробуй ещё раз через несколько секунд.'}
   else{
-   activeConversationId=d.conversationId||activeConversationId;w.innerHTML=formatReply(d.reply||'Не удалось сформировать ответ.');
+   activeConversationId=d.conversationId||activeConversationId;if(activeConversationId)history.replaceState({},'',location.pathname+'?conversation='+encodeURIComponent(activeConversationId));w.innerHTML=formatReply(d.reply||'Не удалось сформировать ответ.');
    let actions=document.createElement('div');actions.style.cssText='display:flex;gap:8px;flex-wrap:wrap;margin:-3px 0 10px';
    let doc=document.createElement('a');doc.className='btn light';doc.textContent='Составить документ';doc.href='/documents.html?situation='+encodeURIComponent(v);actions.appendChild(doc);
    let state=document.createElement('small');state.style.cssText='display:block;opacity:.8;margin:4px 0 12px';
