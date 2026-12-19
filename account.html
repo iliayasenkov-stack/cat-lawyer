@@ -159,8 +159,8 @@ async function hist(){
   }catch(e){$('history').textContent='Не удалось загрузить историю. Обнови страницу или войди в аккаунт.'}
 }
 async function me(){
-  try{const d=await req('/auth/me');if(d.user){setLoggedIn(d.user);await Promise.all([hist(),loadPlan()])}else setLoggedIn(null)}
-  catch{setLoggedIn(null)}
+  try{const d=await req('/auth/me');if(d.user){setLoggedIn(d.user);await Promise.all([hist(),loadPlan()])}else{setLoggedIn(null);localStorage.removeItem('cl_plan');$('plan').textContent='Не выбран'}}
+  catch{setLoggedIn(null);localStorage.removeItem('cl_plan');$('plan').textContent='Не выбран'}
 }
 async function reg(){
   const name=$('name').value.trim(),email=$('email').value.trim().toLowerCase(),pass=$('pass').value;
