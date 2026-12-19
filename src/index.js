@@ -464,7 +464,7 @@ async function api(r,e){
             max_tokens:650,temperature:0.15,reasoning_effort:"low"
           });
           const review=await Promise.race([reviewPromise,new Promise(resolve=>setTimeout(()=>resolve(null),6500))]);
-          const reviewText=String(review?.response||review?.result?.response||"").trim();
+          const reviewText=String(review?.response||review?.result?.response||review?.choices?.[0]?.message?.content||review?.result?.choices?.[0]?.message?.content||"").trim();
           const ri=reviewText.indexOf("{"),rj=reviewText.lastIndexOf("}");
           if(ri>=0&&rj>ri){
             try{
