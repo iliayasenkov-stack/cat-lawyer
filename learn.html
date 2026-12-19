@@ -344,6 +344,7 @@ function cat(mood,text){
 }
 function setCatStyle(style){
  state.catStyle=['hard','medium','classic'].includes(style)?style:'classic';
+ localStorage.setItem('cl_cat_personality',state.catStyle);
  save();
  document.querySelectorAll('.cat-style-option').forEach(b=>b.classList.toggle('selected',b.dataset.v===state.catStyle));
  cat('calm',state.catStyle==='hard'?'РЕЖИМ ЖЁСТКОГО КОТА ВКЛЮЧЁН. Ошибёшься — получишь шуточный разнос, но тему всё равно объясню.':state.catStyle==='medium'?'Средний режим включён. Буду эмоциональным, но без оскорблений.':'Классический режим включён. Объясняю спокойно и по делу.');
