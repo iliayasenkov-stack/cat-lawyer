@@ -18,7 +18,7 @@ async function loadHistory(){
   activeConversationId=thread;m.innerHTML='';
   threadItems.forEach(x=>{add(x.message,'user');add(x.reply,'bot',true,x.message)});
   if(selected)history.replaceState({},'',location.pathname);
- }catch(e){console.error('Не удалось загрузить историю консультаций',e)}
+ }catch(e){console.error('Не удалось загрузить историю консультаций',e);let note=document.createElement('small');note.className='history-load-warning';note.style.cssText='display:block;padding:10px;color:#8b4035';note.textContent='Не удалось загрузить историю. Проверь вход в аккаунт и обнови страницу.';m.prepend(note)}
 }
 async function send(){
  let v=q.value.trim();if(!v||sendBtn.disabled)return;
