@@ -53,6 +53,8 @@ async function sendMessage(){
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(d.error||'Не удалось получить ответ.');
     a.innerHTML=homeFormat(d.reply||'Не удалось сформировать ответ.');
+    if(d.ai===false){const notice=document.createElement('small');notice.className='chat-status-note';notice.textContent='⚠️ Сейчас AI временно недоступен. Ниже показан резервный ответ, а не персональный AI-разбор.';notice.style.cssText='display:block;margin:8px 0;padding:10px 12px;border-radius:10px;background:#fff0d9;color:#75451f;font-size:13px';a.prepend(notice)}
+    if(!d.historySaved){const notice=document.createElement('small');notice.className='chat-status-note';notice.textContent=d.historyReason==='login_required'?'Чтобы сохранить консультацию в истории, войди в аккаунт.':'Ответ получен, но сохранить историю не удалось.';notice.style.cssText='display:block;margin:8px 0;padding:10px 12px;border-radius:10px;background:#f7eee6;color:#75451f;font-size:13px';homeMessages.appendChild(notice)}
     const link=document.createElement('a');link.className='btn light';link.href='/documents.html?situation='+encodeURIComponent(v);link.textContent='Составить документ';link.style.cssText='display:inline-block;margin:4px 0 8px';
     homeMessages.appendChild(link);
   }catch(e){a.textContent=e.name==='AbortError'?'Ответ занимает слишком много времени. Попробуй отправить вопрос ещё раз.':(e.message||'Не удалось получить ответ. Попробуй ещё раз.')}
