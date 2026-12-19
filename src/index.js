@@ -23,8 +23,26 @@ const unb64u=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c
 const digest=async s=>hex(await crypto.subtle.digest("SHA-256",enc.encode(s)));
 function parseModelJson(raw){
   const text=String(raw||"").trim().replace(/^\s*\x60{3}(?:json)?\s*/i,"").replace(/\s*\x60{3}\s*$/,"");
-  const start=text.indexOf("{"),end=text.lastIndexOf("}");
-  if(start<0||end<=start)throw new Error("AI returned invalid JSON");
+  const start=text.indexOf("{");
+  if(start<0)throw new Error("AI returned invalid JSON");
+  let depth=0,inString=false,escaped=false,end=-1;
+  for(let i=start;i<text.length;i++){
+    const ch=text[i];
+    if(inString){
+      if(escaped){escaped=false;continue;}
+      if(ch==="\\"){escaped=true;continue;}
+      if(ch==='"')inString=false;
+      continue;
+    }
+    if(ch==='"'){inString=true;continue;}
+    if(ch==="{")depth++;
+    else if(ch==="}"){
+      depth--;
+      if(depth===0){end=i;break;}
+      if(depth<0)break;
+    }
+  }
+  if(end<0)throw new Error("AI returned incomplete JSON");
   const value=JSON.parse(text.slice(start,end+1));
   if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("AI JSON must be an object");
   return value;
@@ -505,6 +523,16 @@ async function api(r,e){
         item=parseModelJson(raw);
         item.type=type;item.subject=subject;
         if(typeof item.question!=="string"||item.question.trim().length<8)throw new Error("Generated lesson question is missing");
+        if(typeof item.context!=="string"||item.context.trim().length<10)throw new Error("Generated lesson context is missing");
+        if(typeof item.explanation!=="string"||item.explanation.trim().length<20)throw new Error("Generated lesson explanation is missing");
+        item.trap=typeof item.trap==="string"&&item.trap.trim()?item.trap.trim().slice(0,500):"Не делай вывод по одному слову: проверь все юридически значимые факты.";
+        item.sourceNote=typeof item.sourceNote==="string"&&item.sourceNote.trim()?item.sourceNote.trim().slice(0,500):"Сверь актуальную редакцию нормы на официальном портале правовой информации.";
+        if(type==="free"&&(typeof item.correct!=="string"||item.correct.trim().length<20))throw new Error("Free-answer lesson must include an expected legal reasoning");
+        if(type==="case"){
+          const client=item.client,docs=client?.documents;
+          if(!client||typeof client.name!=="string"||client.name.trim().length<2||typeof client.entry!=="string"||client.entry.trim().length<10||typeof client.task!=="string"||client.task.trim().length<15||!Array.isArray(docs)||!docs.length||docs.length>5)throw new Error("Case lesson must include a complete client and 1-5 documents");
+          item.client={name:client.name.trim().slice(0,100),entry:client.entry.trim().slice(0,500),task:client.task.trim().slice(0,1000),documents:docs.map(d=>{if(!d||typeof d.name!=="string"||typeof d.type!=="string"||typeof d.text!=="string"||d.name.trim().length<2||d.type.trim().length<2||d.text.trim().length<30)throw new Error("Case document is incomplete");return{name:d.name.trim().slice(0,100),type:d.type.trim().slice(0,60),text:d.text.trim().slice(0,3000)}})};
+        }
         if(type==="mcq"){
           if(!Array.isArray(item.answers)||item.answers.length!==4||item.answers.some(x=>typeof x!=="string"||!x.trim()))throw new Error("MCQ must contain four non-empty answers");
           const ci=Number(item.correct);if(!Number.isInteger(ci)||ci<0||ci>3)throw new Error("MCQ correct answer index must be 0..3");item.correct=ci;
@@ -521,7 +549,7 @@ async function api(r,e){
               {role:"user",content:"Вопрос: "+String(item.question||"")+"\nВарианты: "+JSON.stringify(item.answers)+"\nПравильный индекс: "+String(item.correct)}
             ],500);
             const repaired=parseModelJson(repairRaw);
-            if(Array.isArray(repaired.answers)&&repaired.answers.length===4){item.answers=repaired.answers.map(x=>String(x).trim());item.correct=Math.max(0,Math.min(3,Number(repaired.correct)||0));}
+            if(Array.isArray(repaired.answers)&&repaired.answers.length===4&&repaired.answers.every(x=>typeof x==="string"&&x.trim())){item.answers=repaired.answers.map(x=>String(x).trim());}
           }
           const ls=item.answers.map(x=>String(x||"").trim().split(/\s+/).filter(Boolean).length),mn=Math.min(...ls),mx=Math.max(...ls);
           if(mx-mn>0||mx/mn>1.1)a.ok=false,a.issues=[...(a.issues||[]),"Варианты ответа должны иметь одинаковое число слов и сопоставимую длину."];
@@ -540,7 +568,8 @@ async function api(r,e){
           const mn=Math.min(...ls),mx=Math.max(...ls);
           if(mx-mn>0||mx/Math.max(1,mn)>1.1){throw new Error("MCQ options remain distinguishable by length.");}
           const ci=Math.max(0,Math.min(3,Number(item.correct)||0));
-          const order=[0,1,2,3].sort(()=>Math.random()-0.5);
+          const order=[0,1,2,3];
+          for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
           item.answers=order.map(i=>item.answers[i]);
           item.correct=order.indexOf(ci);
         }
