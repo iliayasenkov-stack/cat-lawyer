@@ -327,7 +327,7 @@ function setMentorMood(el,mood){
  if(base){base.style.backgroundImage='none';base.style.overflow='hidden';}
  box.dataset.face=mood||'teacher';box.dataset.mood=mood||'teacher';
  box.classList.remove('emotion-happy','emotion-excited','emotion-sad','emotion-strict','emotion-think','emotion-celebrate');
- const cls={happy:'emotion-happy',excited:'emotion-excited',sad:'emotion-sad',strict:'emotion-strict',think:'emotion-think',celebrate:'emotion-celebrate'}[mood];
+ const cls={happy:'emotion-happy',confident:'emotion-happy',excited:'emotion-excited',surprised:'emotion-excited',sad:'emotion-sad',strict:'emotion-strict',serious:'emotion-strict',think:'emotion-think',curious:'emotion-think',explaining:'emotion-think',smart:'emotion-think',celebrate:'emotion-celebrate'}[mood];
  if(cls){void box.offsetWidth;box.classList.add(cls);}
 }
 function cat(mood,text){
