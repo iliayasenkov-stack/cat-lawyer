@@ -47,9 +47,9 @@ function parseModelJson(raw){
   if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("AI JSON must be an object");
   return value;
 }
-async function passHash(p,s){
+async function passHash(p,s,iterations=100000){
   const k=await crypto.subtle.importKey("raw",enc.encode(p),"PBKDF2",false,["deriveBits"]);
-  return hex(await crypto.subtle.deriveBits({name:"PBKDF2",salt:unb64u(s),iterations:100000,hash:"SHA-256"},k,256));
+  return hex(await crypto.subtle.deriveBits({name:"PBKDF2",salt:unb64u(s),iterations:Math.max(100000,Math.min(1000000,Number(iterations)||100000)),hash:"SHA-256"},k,256));
 }
 function tokenFrom(r){
   const p=(r.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("cl_session="));
@@ -149,6 +149,7 @@ async function ensureAuthSchema(db){
   await add("cl_auth_users","email","TEXT DEFAULT ''");
   await add("cl_auth_users","password_hash","TEXT DEFAULT ''");
   await add("cl_auth_users","password_salt","TEXT DEFAULT ''");
+  await add("cl_auth_users","password_iterations","INTEGER DEFAULT 100000");
   await add("cl_auth_users","created_at","TEXT DEFAULT ''");
   await add("cl_auth_users","plan","TEXT DEFAULT 'Не выбран'");
   await db.prepare("UPDATE cl_auth_users SET plan='Не выбран' WHERE plan IS NULL OR plan='' OR plan='Базовый'").run();
@@ -230,13 +231,13 @@ async function api(r,e){
     if(p==="/api/auth/register"&&r.method==="POST"){
       if(limited(r,"register:"+requestIP(r),5,600000))return json({error:"Слишком много попыток регистрации. Попробуйте позже."},429);
       const b=await r.json(),name=String(b.name||"").trim().slice(0,80),email=String(b.email||"").trim().toLowerCase(),pw=String(b.password||"");
-      if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||pw.length<10||pw.length>128)return json({error:"Укажите имя, корректную почту и пароль от 10 до 128 символов."},400);
+      if(name.length<2||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||pw.length<10||pw.length>128)return json({error:"Укажите имя, корректную почту и пароль от 10 до 128 символов."},400);
       let salt,hash,id;
       try {
         salt=b64u(crypto.getRandomValues(new Uint8Array(16)));
-        hash=await passHash(pw,salt);
+        hash=await passHash(pw,salt,600000);
         id=crypto.randomUUID();
-        await e.DB.prepare("INSERT INTO cl_auth_users(id,name,email,password_hash,password_salt,plan) VALUES(?,?,?,?,?,?)").bind(id,name,email,hash,salt,"Не выбран").run();
+        await e.DB.prepare("INSERT INTO cl_auth_users(id,name,email,password_hash,password_salt,plan,password_iterations) VALUES(?,?,?,?,?,?,?)").bind(id,name,email,hash,salt,"Не выбран",600000).run();
       } catch(err) {
         console.error("Cat Lawyer registration insert error",err);
         const msg=String(err?.message||"");
@@ -256,7 +257,7 @@ async function api(r,e){
       const b=await r.json(),email=String(b.email||"").trim().toLowerCase(),pw=String(b.password||"");
       if(email.length>254||pw.length<10||pw.length>128)return json({error:"Неверная почта или пароль."},401);
       const u=await e.DB.prepare("SELECT * FROM cl_auth_users WHERE email=?").bind(email).first();
-      if(!u||!u.password_salt||!safeEqual(await passHash(pw,u.password_salt),u.password_hash))return json({error:"Неверная почта или пароль."},401);
+      if(!u||!u.password_salt||!safeEqual(await passHash(pw,u.password_salt,u.password_iterations),u.password_hash))return json({error:"Неверная почта или пароль."},401);
       return json({user:{id:u.id,name:u.name,email:u.email}},200,{"Set-Cookie":await session(e,u.id)});
     }
     if(p==="/api/auth/delete"&&r.method==="POST"){
