@@ -22,6 +22,10 @@ jobs:
         with:
           node-version: 22
       - run: node build.mjs
+      - name: Validate Worker JavaScript
+        run: |
+          node --input-type=module --check < src/index.js
+          node --input-type=module --check < _worker.js
       - name: Validate page JavaScript
         run: |
           python - <<'PY'
