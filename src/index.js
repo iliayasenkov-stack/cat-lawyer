@@ -2,7 +2,7 @@
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin",...headers}});
 const enc=new TextEncoder();
 const rate=new Map();
-let rateOps=0,schemaPromise=null;
+let rateOps=0,schemaPromise=null,authSchemaPromise=null;
 
 function limited(request,key,limit=20,windowMs=60000){
   const now=Date.now();
@@ -161,6 +161,11 @@ async function ensureSchemaOnce(db){
   if(schemaPromise)return schemaPromise;
   schemaPromise=ensureSchema(db).catch(err=>{schemaPromise=null;throw err});
   return schemaPromise;
+}
+async function ensureAuthSchemaOnce(db){
+  if(authSchemaPromise)return authSchemaPromise;
+  authSchemaPromise=ensureAuthSchema(db).catch(err=>{authSchemaPromise=null;throw err});
+  return authSchemaPromise;
 }
 async function ensureSchema(db){
   const tableInfo=async table=>(await db.prepare("PRAGMA table_info("+table+")").all()).results||[];
@@ -708,7 +713,7 @@ export default {async fetch(request,env){
     if(env.DB){
       try{
         const authPath=/^\/api\/auth\/(register|login|me|logout)$/.test(url.pathname);
-        if(authPath) await ensureAuthSchema(env.DB); else await ensureSchemaOnce(env.DB);
+        if(authPath) await ensureAuthSchemaOnce(env.DB); else await ensureSchemaOnce(env.DB);
       }catch(err){
         console.error("Cat Lawyer schema error",err);
         const origin=request.headers.get("Origin")||"";
