@@ -39,7 +39,7 @@
 @keyframes catStrict{from{transform:translateX(-2px) rotate(-1deg)}to{transform:translateX(2px) rotate(1deg)}}
 @keyframes catThink{from{transform:translateY(0) rotate(0)}to{transform:translateY(-7px) rotate(2deg)}}
 @keyframes catCelebrate{from{transform:translateY(0) rotate(-3deg)}to{transform:translateY(-14px) rotate(3deg)}}
-</style>
+\n.tutor-controls{display:grid;gap:8px;margin:14px auto 0;width:min(100%,320px);position:relative;z-index:6}.tutor-controls .btn{font-size:12px;padding:11px 12px}.tutor-status{font-size:11px;color:#fff0e8;margin:8px auto 0;max-width:320px;line-height:1.45}.tutor-board{margin-top:18px;padding:18px;background:#fffdf9;border:1px solid var(--line);border-radius:20px}.tutor-board h3{margin:0 0 8px;color:var(--wine)}.tutor-board p{line-height:1.6}.tutor-board canvas{width:100%;height:280px;display:block;background:#fffaf4;border:1px solid #ead8cb;border-radius:14px;margin-top:12px}.tutor-board .tutor-step{padding:9px 12px;margin:7px 0;background:#f8eee7;border-radius:12px;font-size:13px}.tutor-board .tutor-step b{display:block;color:#762f29;margin-bottom:3px}\n</style>
 
 <style>
 
@@ -214,7 +214,7 @@ opacity:.85;pointer-events:none}
 <main class="learn-page"><div class="academy">
 <header class="hero"><div><span class="pill">CAT LAWYER · АКАДЕМИЯ</span><h1>Изучай язык права</h1><p>Не зубри определения. Кот объяснит тему, проверит понимание, даст кейс и будет перестраивать обучение по твоим ошибкам.</p></div><div class="xp"><b id="xp">0</b><span>XP · твой прогресс</span></div></header>
 <div class="workspace">
-<aside class="mentor mentor-pending" id="mentorPanel"><div class="cat" id="mentorCat"><div class="cat-direct" role="img" aria-label="Кот-юрист"><div class="cat-base" aria-hidden="true"><img class="cat-real-image" src="/assets/cat-emotions-hd-final.webp?v=final1" alt="Кот-юрист"></div></div></div><div class="speech"><b id="mentorName">КОТ-НАСТАВНИК</b><span id="speech">Сначала пройди диагностику — потом я подберу тебе обучение.</span></div><div class="mentor-cta"><button type="button" class="mentor-start" id="mentorStart" data-action="start">Начать обучение →</button></div><div class="mood" id="mood">ДИАГНОСТИКА</div></aside>
+<aside class="mentor mentor-pending" id="mentorPanel"><div class="cat" id="mentorCat"><div class="cat-direct" role="img" aria-label="Кот-юрист"><div class="cat-base" aria-hidden="true"><img class="cat-real-image" src="/assets/cat-emotions-hd-final.webp?v=final1" alt="Кот-юрист"></div></div></div><div class="speech"><b id="mentorName">КОТ-НАСТАВНИК</b><span id="speech">Сначала пройди диагностику — потом я подберу тебе обучение.</span></div><div class="mentor-cta"><button type="button" class="mentor-start" id="mentorStart" data-action="start">Начать обучение →</button></div><div class="mood" id="mood">ДИАГНОСТИКА</div><div class="tutor-controls"><button type="button" class="btn light" data-action="tutorMic">🎙 Спросить голосом</button><button type="button" class="btn light" data-action="tutorExplain">🧠 Объяснить и нарисовать</button><button type="button" class="btn light" data-action="tutorSpeak">🔊 Озвучить кота</button></div><div id="tutorStatus" class="tutor-status" aria-live="polite"></div></aside>
 <section class="main">
 <nav class="topbar"><button class="tab active" data-tab="learn">Обучение</button><button type="button" class="tab" data-tab="profile">Мой профиль</button><button type="button" class="tab" data-tab="reset">Настроить заново</button></nav>
 <div class="panel"><div class="panel-head"><b id="stage">НАСТРОЙКА</b><span id="counter">0%</span></div><div class="progress"><i id="bar"></i></div><div class="content" id="app"></div></div>
@@ -595,20 +595,19 @@ function getAdaptiveSkill(subject){
  return skills[n%skills.length];
 }
 function getAdaptiveLessonType(){
- const p=state.aiProfile||{},mix=p.lessonMix||{};
+ const p=state.aiProfile||{},scores=Array.isArray(state.lessonScores)?state.lessonScores:[];
+ const recent=scores.slice(-3).map(x=>Number(x.score)||0);
+ const avg=recent.length?recent.reduce((a,b)=>a+b,0)/recent.length:null;
  const weak=(p.weakSkills||[]).length;
  const ceiling=String(p.difficultyCeiling||'').toLowerCase();
+ // Реакция на фактические ответы: при трудностях — больше объяснений и письменной практики,
+ // при устойчивом успехе — больше комплексных кейсов.
+ if(avg!==null&&avg<55)return ['free','mcq','free','case'][lessonNo%4];
+ if(avg!==null&&avg>=85)return ['case','free','case','mcq'][lessonNo%4];
  if(weak>=4)return ['free','case','mcq','case','free'][lessonNo%5];
- if(mix&&typeof mix==='object'){
-   const counts={mcq:Number(mix.mcq)||0,free:Number(mix.free)||0,case:Number(mix.case)||0};
-   const total=counts.mcq+counts.free+counts.case;
-   if(total>0){
-     const slot=lessonNo%total;
-     if(slot<counts.mcq)return 'mcq';
-     if(slot<counts.mcq+counts.free)return 'free';
-     return 'case';
-   }
- }
+ const mix=p.lessonMix||{},counts={mcq:Number(mix.mcq)||0,free:Number(mix.free)||0,case:Number(mix.case)||0};
+ const total=counts.mcq+counts.free+counts.case;
+ if(total>0){const slot=lessonNo%total;if(slot<counts.mcq)return 'mcq';if(slot<counts.mcq+counts.free)return 'free';return 'case';}
  if(ceiling.includes('продвин')||ceiling.includes('слож'))return ['case','free','mcq','case'][lessonNo%4];
  return ['mcq','free','case'][lessonNo%3];
 }
@@ -727,9 +726,64 @@ async function checkText(){
   cat('strict','Не получилось получить AI-разбор. Ответ не потерян — попробуй проверку ещё раз.');
  }
 }
+
+function tutorSay(text){
+ const msg=String(text||$('speech')?.textContent||'').trim();
+ if(!msg)return;
+ if(!('speechSynthesis' in window)){ $('tutorStatus').textContent='Озвучивание не поддерживается этим браузером.';return; }
+ window.speechSynthesis.cancel();
+ const utter=new SpeechSynthesisUtterance(msg);
+ utter.lang='ru-RU';utter.rate=.96;utter.pitch=1.08;
+ const voices=window.speechSynthesis.getVoices();
+ const voice=voices.find(v=>/^ru/i.test(v.lang));
+ if(voice)utter.voice=voice;
+ window.speechSynthesis.speak(utter);
+ $('tutorStatus').textContent='Кот объясняет вслух…';
+ utter.onend=()=>{$('tutorStatus').textContent='Готово. Можешь задать следующий вопрос.'};
+}
+async function tutorExplain(question){
+ const q=String(question||current?.question||$('answerText')?.value||'Объясни тему текущего урока простыми словами.').trim();
+ $('tutorStatus').textContent='Кот готовит объяснение и схему…';
+ try{
+  const r=await fetch('/api/learn/tutor',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({question:q,lesson:current||{},profile:{education:state.type,course:state.course,level:state.level,knowledge:state.aiProfile||{}}})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Не удалось получить объяснение');
+  let board=document.getElementById('tutorBoard');
+  if(!board){board=document.createElement('section');board.id='tutorBoard';board.className='tutor-board';$('app').appendChild(board);}
+  const esc=s=>String(s||'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+  const steps=Array.isArray(d.steps)?d.steps:[];
+  board.innerHTML='<h3>Разбор от Кота-юриста</h3><p>'+esc(d.explanation||d.speech)+'</p>'+(d.example?'<p><b>Пример:</b> '+esc(d.example)+'</p>':'')+'<canvas id="tutorCanvas" width="900" height="280" aria-label="Схема объяснения"></canvas>'+steps.map((s,i)=>'<div class="tutor-step"><b>'+(i+1)+'. '+esc(s.title)+'</b>'+esc(s.detail)+'</div>').join('');
+  drawTutorSteps(steps);
+  cat('explaining',d.speech||'Давай разберём это по шагам.');
+  tutorSay(d.speech||d.explanation);
+  board.scrollIntoView({behavior:'smooth',block:'nearest'});
+  $('tutorStatus').textContent='Схема готова. Кот объясняет её голосом.';
+ }catch(e){$('tutorStatus').textContent=e.message||'Кот временно не может объяснить тему.';}
+}
+function drawTutorSteps(steps){
+ const canvas=$('tutorCanvas');if(!canvas)return;
+ const ctx=canvas.getContext('2d'),items=(steps||[]).slice(0,5);
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ if(!items.length)items.push({title:'Факты',detail:'Выясняем, что произошло'},{title:'Правило',detail:'Находим подходящую норму'},{title:'Вывод',detail:'Объясняем результат'});
+ const gap=18,w=Math.min(160,(canvas.width-gap*(items.length+1))/items.length),h=112,y=76;
+ items.forEach((s,i)=>{const x=gap+i*(w+gap);ctx.fillStyle='#f4e4d8';ctx.strokeStyle='#8b4038';ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(x,y,w,h,16);ctx.fill();ctx.stroke();ctx.fillStyle='#542720';ctx.font='bold 20px Arial';ctx.textAlign='center';ctx.fillText(String(s.title||'Шаг').slice(0,18),x+w/2,y+42);ctx.font='14px Arial';wrapCanvasText(ctx,String(s.detail||'').slice(0,90),x+w/2,y+68,w-16,18);if(i<items.length-1){ctx.beginPath();ctx.moveTo(x+w+3,y+h/2);ctx.lineTo(x+w+gap-5,y+h/2);ctx.stroke();ctx.beginPath();ctx.moveTo(x+w+gap-11,y+h/2-6);ctx.lineTo(x+w+gap-5,y+h/2);ctx.lineTo(x+w+gap-11,y+h/2+6);ctx.stroke();}});
+}
+function wrapCanvasText(ctx,text,x,y,maxWidth,lineHeight){let line='',yy=y;for(const word of text.split(/\s+/)){const test=line?line+' '+word:word;if(ctx.measureText(test).width>maxWidth&&line){ctx.fillText(line,x,yy);line=word;yy+=lineHeight;}else line=test;}if(line)ctx.fillText(line,x,yy);}
+function tutorListen(){
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SR){$('tutorStatus').textContent='Распознавание речи недоступно в этом браузере. Попробуй Chrome и разреши микрофон.';return;}
+ const rec=new SR();rec.lang='ru-RU';rec.interimResults=false;rec.maxAlternatives=1;
+ $('tutorStatus').textContent='Слушаю. Скажи, что тебе непонятно…';
+ rec.onresult=e=>{const heard=e.results?.[0]?.[0]?.transcript||'';$('tutorStatus').textContent='Услышал: '+heard;tutorExplain(heard)};
+ rec.onerror=e=>{$('tutorStatus').textContent='Не получилось услышать речь: '+e.error};
+ rec.start();
+}
+
 function handleClick(e){
  const el=e.target.closest('[data-action]');if(!el)return;
  const a=el.dataset.action;
+ if(a==='tutorSpeak'){tutorSay();return}
+ else if(a==='tutorMic'){tutorListen();return}
+ else if(a==='tutorExplain'){tutorExplain();return}
  if(a==='type'){state.type=el.dataset.v;state.aiProfile=null;state.calibrated=false;calResults=[];save();cat('curious','Хм… смотрю, как лучше настроить обучение под твоё образование.');courseStep()}
  else if(a==='course'){state.course=el.dataset.v;state.aiProfile=null;state.calibrated=false;calResults=[];save();cat('explaining','Курс понял. Теперь подберу глубину и сложность заданий.');levelStep()}
  else if(a==='level'){state.level=el.dataset.v;save();cat('serious','Хорошо. Самооценку записал. Теперь проверим её реальными заданиями.');closeModal();calibrationStart()}
