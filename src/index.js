@@ -704,6 +704,13 @@ async function api(r,e){
              }
              if(type==="free"&&(typeof revised.correct!=="string"||revised.correct.trim().length<20))throw new Error("Retry free-answer lesson has no expected reasoning");
              if(type==="case"&&(!revised.client||typeof revised.client.name!=="string"||typeof revised.client.entry!=="string"||typeof revised.client.task!=="string"||!Array.isArray(revised.client.documents)||!revised.client.documents.length||revised.client.documents.some(d=>!d||typeof d.name!=="string"||typeof d.type!=="string"||typeof d.text!=="string"||d.text.trim().length<30)))throw new Error("Retry case lesson is incomplete");
+             revised.question=revised.question.trim().slice(0,1200);revised.context=revised.context.trim().slice(0,3000);revised.explanation=revised.explanation.trim().slice(0,2500);
+             if(type==="mcq")revised.answers=revised.answers.map(x=>String(x).trim().slice(0,600));
+             if(type==="free")revised.correct=revised.correct.trim().slice(0,3000);
+             if(type==="case"){
+               const docs=revised.client.documents;if(docs.length>5)throw new Error("Retry case has too many documents");
+               revised.client={name:revised.client.name.trim().slice(0,100),entry:revised.client.entry.trim().slice(0,500),task:revised.client.task.trim().slice(0,1000),documents:docs.map(d=>({name:d.name.trim().slice(0,100),type:d.type.trim().slice(0,60),text:d.text.trim().slice(0,3000)}))};
+             }
              revised.trap=typeof revised.trap==="string"&&revised.trap.trim()?revised.trap.trim().slice(0,500):"Не делай вывод по одному слову: проверь все юридически значимые факты.";
              revised.sourceNote=typeof revised.sourceNote==="string"&&revised.sourceNote.trim()?revised.sourceNote.trim().slice(0,500):"Сверь актуальную редакцию нормы на официальном портале правовой информации.";
              const retryAuditRaw=await independentReviewText(e,[{role:"system",content:"Проверь исправленное юридическое учебное задание как независимый строгий аудитор. Верни только JSON {ok:boolean,issues:string[]}. Оцени юридическую точность, однозначность вопроса, соответствие правильного ответа и отсутствие выдуманных норм."},{role:"user",content:"Исправленное задание: "+JSON.stringify(revised)}],600);
