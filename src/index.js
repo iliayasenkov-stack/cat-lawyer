@@ -421,7 +421,7 @@ async function api(r,e){
       if(limited(r,"learn-transcribe:"+requestIP(r),8,60000))return json({error:"Слишком много голосовых запросов. Подожди немного."},429);
       try{const form=await r.formData(),file=form.get("audio");if(!file||typeof file.arrayBuffer!=="function")return json({error:"Не удалось получить аудиозапись."},400);if(file.size>2*1024*1024)return json({error:"Запись слишком длинная. Запиши вопрос короче, до 30 секунд."},413);
         const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
-        const out=await e.ai.run("@cf/openai/whisper-large-v3-turbo",{audio:btoa(binary),task:"transcribe",language:"russian"});const transcript=String(out?.text||out?.transcription_info?.text||out?.result?.text||"").trim();if(!transcript)return json({error:"Не удалось разобрать речь. Попробуй сказать чуть медленнее."},422);return json({text:transcript,ai:true});
+        const out=await e.ai.run("@cf/openai/whisper-large-v3-turbo",{audio:btoa(binary),task:"transcribe",language:"ru"});const transcript=String(out?.text||out?.transcription_info?.text||out?.result?.text||"").trim();if(!transcript)return json({error:"Не удалось разобрать речь. Попробуй сказать чуть медленнее."},422);return json({text:transcript,ai:true});
       }catch(err){console.error("Cat Lawyer speech recognition failed",err);return json({error:"Распознавание голоса временно недоступно. Можно написать вопрос текстом."},503)}
     }
     if(p==="/api/learn/tutor"&&r.method==="POST"){
