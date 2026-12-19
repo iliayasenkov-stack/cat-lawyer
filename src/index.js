@@ -143,12 +143,8 @@ function validateAiReply(question,reply){
     if(ordinaryQuality&&(!/14\s*дн|четырнадцат\w*\s+дн/.test(r)||!/обмен/.test(r)||!/(не был[аио]? в употреблении|не использовал[аои]?сь|товарн\w* вид)/.test(r)||!/(аналогичн\w* товар|подходящ\w* товар)/.test(r)))return false;
     if(/исправн\w* товар[\s\S]{0,100}(?:нельзя вернуть|не подлежит возврату)/.test(r))return false;
   }
-  if(/федеральн(?:ый|ого) закон[^\n]{0,100}329-фз/.test(r))return false;
   if(/8-800-100-100-8/.test(r))return false;
-  if(/\bфас\b|федеральн(ая|ую) антимонопольн/.test(r))return false;
-  if(/гражданск(ий|ого) кодекс[^\n]{0,80}стать\s*1\b/.test(r))return false;
-  if(/чек[^\n]{0,80}(обязател|необходим)|обязателен[^\n]{0,80}чек/.test(r))return false;
-  if(/право потребителя на возврат товара в течение срока, указанного выше/.test(r))return false;
+  if(consumerReturn&&/чек[^\n]{0,80}(обязател|необходим)|обязателен[^\n]{0,80}чек/.test(r))return false;
   return r.length>=40;
 }
 function fallbackLegalReply(m){
