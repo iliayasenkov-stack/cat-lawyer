@@ -308,7 +308,7 @@ async function persistProgress(){
  try{
   const completed=learningPercent();
   const score=xp?Math.min(100,Math.round((xp/200)*100)):0;
-  await fetch('/api/learn/progress',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({completed,score,lessonNo,xp,state:{...state,started:true,subjects:[...selected],calResults},plan})});
+  await fetch('/api/learn/progress',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({completed,score,lessonNo,xp,state:{...state,started:Boolean(state.started),subjects:[...selected],calResults},plan})});
  }catch(e){}
 }
 function renderWelcome(){
