@@ -34,9 +34,29 @@ jobs:
             assert.match(html, /Cat Lawyer|CAT LAWYER/i, path);
             assert.doesNotMatch(html, /Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�/, path);
           }
+          const anonymousHistory = await safeFetch(base + '/api/history');
+          assert.equal(anonymousHistory.status, 401, 'Private history must require authentication');
+          const invalidLesson = await safeFetch(base + '/api/learn/lesson', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ subject: 'Тест', type: 'invalid-type' })
+          });
+          assert.equal(invalidLesson.status, 400, 'Unknown lesson types must be rejected');
+          const nonce = crypto.randomUUID();
+          const password = 'Smoke-' + nonce + '-Aa9!';
+          const registration = await safeFetch(base + '/api/auth/register', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ name: 'Smoke Test', email: 'cat-lawyer-smoke-' + nonce + '@example.invalid', password })
+          });
+          assert.equal(registration.status, 201, 'Temporary smoke account must register');
+          const cookie = (registration.headers.get('set-cookie') || '').split(';', 1)[0];
+          assert.match(cookie, /^cl_session=/, 'Registration must issue a session cookie');
+          try {
           const chat = await safeFetch(base + '/api/chat', {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
+            headers: { 'content-type': 'application/json', cookie },
             body: JSON.stringify({ message: 'Купил вчера в обычном магазине исправную куртку, не носил, фабричные ярлыки сохранены. Хочу обменять на другой размер, но продавец отказывает только потому, что куртка исправна. Какие у меня права по статье 25 Закона о защите прав потребителей?' })
           });
           assert.equal(chat.status, 200);
@@ -44,12 +64,30 @@ jobs:
           assert.equal(data.ai, true, 'Workers AI must answer; fallback is not a passing smoke test');
           assert.equal(typeof data.reply, 'string');
           assert.ok(data.reply.length > 40);
+          assert.equal(data.historySaved, true, 'Signed-in conversation must be saved');
+          const historyResponse = await safeFetch(base + '/api/history', { headers: { cookie } });
+          assert.equal(historyResponse.status, 200);
+          const historyData = await historyResponse.json();
+          assert.ok(Array.isArray(historyData.items) && historyData.items.length === 1);
+          assert.equal(historyData.items[0].conversation_id, data.conversationId);
+          const progressSave = await safeFetch(base + '/api/learn/progress', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', cookie },
+            body: JSON.stringify({ completed: 2, score: 85, lessonNo: 3, xp: 40, state: { smokeTest: true }, plan: null })
+          });
+          assert.equal(progressSave.status, 200, 'Learning progress must save');
+          const progressLoad = await safeFetch(base + '/api/learn/progress', { headers: { cookie } });
+          assert.equal(progressLoad.status, 200);
+          const progress = await progressLoad.json();
+          assert.equal(progress.completed, 2);
+          assert.equal(progress.score, 85);
+          assert.equal(progress.state.smokeTest, true);
           assert.ok(data.reply.includes('14 дней') || data.reply.includes('14 календарных дней'), 'Must state the 14-day exchange period');
           assert.match(data.reply.toLowerCase(), /обмен/);
           assert.match(data.reply.toLowerCase(), /употреблен|товарн.{0,12}вид|ярлык/);
           const tutor = await safeFetch(base + '/api/learn/tutor', {
             method: 'POST',
-            headers: { 'content-type': 'application/json' },
+            headers: { 'content-type': 'application/json', cookie },
             body: JSON.stringify({
               question: 'Объясни простыми словами, что такое исковая давность.',
               lesson: { title: 'Исковая давность' },
@@ -97,7 +135,11 @@ jobs:
           assert.equal(new Set(wordCounts).size, 1, 'All MCQ options must have exactly the same word count');
           const charCounts = exercise.answers.map(x => x.replace(/\s/g, '').length);
           assert.ok(Math.max(...charCounts) / Math.min(...charCounts) <= 1.15, 'MCQ option lengths must be within 15%');
-          console.log(JSON.stringify({ health: h, chatAI: data.ai, replyLength: data.reply.length, tutorSteps: lesson.steps.length, lessonAudit: exercise.audit.ok, lessonWords: wordCounts[0] }, null, 2));
+          console.log(JSON.stringify({ health: h, chatAI: data.ai, historySaved: data.historySaved, progressSaved: progress.completed, tutorAI: lesson.ai, tutorSteps: lesson.steps.length, lessonAudit: exercise.audit.ok, lessonWords: wordCounts[0] }, null, 2));
+          } finally {
+            const deleted = await safeFetch(base + '/api/auth/delete', { method: 'POST', headers: { cookie } }).catch(() => null);
+            if (!deleted || !deleted.ok) console.error('Temporary smoke-test account cleanup failed');
+          }
           NODE
         env:
           BASE_URL: https://cat-lawyer.pages.dev
