@@ -65,7 +65,7 @@ jobs:
           assert.ok(lesson.explanation.length > 20);
           assert.equal(typeof lesson.example, 'string');
           assert.ok(lesson.example.length > 10);
-          assert.ok(Array.isArray(lesson.steps) && lesson.steps.length >= 1);
+          assert.ok(Array.isArray(lesson.steps) && lesson.steps.length >= 3, 'Tutor must return at least three useful steps');
           assert.match(lesson.speech, /[А-Яа-яЁё]/);
           assert.doesNotMatch(lesson.speech, /(?:Ð[\\x80-\\xBF]|Ñ[\\x80-\\xBF]|â€|�)/);
           const generatedResponse = await safeFetch(base + '/api/learn/lesson', {
