@@ -311,6 +311,8 @@ async function restoreProgress(){
    if(Number.isFinite(Number(d.xp)))xp=Math.max(xp,Number(d.xp));
    if(d.state?.calResults&&Array.isArray(d.state.calResults))calResults=d.state.calResults;
    if(d.state?.aiProfile&&typeof d.state.aiProfile==='object')state.aiProfile=d.state.aiProfile;
+   state.subjects=Array.isArray(state.subjects)?state.subjects.filter(x=>typeof x==='string'&&x.trim()).slice(0,30):[];
+   selected=new Set(state.subjects);
    serverReady=true;
    saveLocal();
   }catch(e){}
