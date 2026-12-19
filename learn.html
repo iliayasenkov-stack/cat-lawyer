@@ -319,15 +319,16 @@ function renderWelcome(){
 }
 function setMentorMood(el,mood){
  if(!el)return;
+ const box=el.closest('.cat')||el;
  const img=el.querySelector('.cat-real-image');
  const pos=mentorMoodAsset[mood]||mentorMoodAsset.teacher;
  if(img){img.src='/assets/cat-emotions-hd-final.webp?v=final1';img.style.display='block';img.style.visibility='visible';img.style.opacity='1';img.style.left=(-pos[0]*100)+'%';img.style.top=(-pos[1]*100)+'%';}
  const base=el.querySelector('.cat-base');
  if(base){base.style.backgroundImage='none';base.style.overflow='hidden';}
- el.dataset.face=mood||'teacher';
- el.classList.remove('emotion-happy','emotion-excited','emotion-sad','emotion-strict','emotion-think','emotion-celebrate');
+ box.dataset.face=mood||'teacher';box.dataset.mood=mood||'teacher';
+ box.classList.remove('emotion-happy','emotion-excited','emotion-sad','emotion-strict','emotion-think','emotion-celebrate');
  const cls={happy:'emotion-happy',excited:'emotion-excited',sad:'emotion-sad',strict:'emotion-strict',think:'emotion-think',celebrate:'emotion-celebrate'}[mood];
- if(cls){void el.offsetWidth;el.classList.add(cls);}
+ if(cls){void box.offsetWidth;box.classList.add(cls);}
 }
 function cat(mood,text){
  document.querySelectorAll('.cat-direct').forEach(el=>setMentorMood(el,mood||'teacher'));
