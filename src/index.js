@@ -510,7 +510,6 @@ async function api(r,e){
           const ci=Number(item.correct);if(!Number.isInteger(ci)||ci<0||ci>3)throw new Error("MCQ correct answer index must be 0..3");item.correct=ci;
         }
         if(type==="case"&&(!item.client||!Array.isArray(item.client.documents)||!item.client.documents.length))throw new Error("Case lesson must include client documents");
-        const audit=await aiText;
         const audit=await aiText(e,[{role:"system",content:"Проверь учебное задание как строгий редактор юридического экзамена. Верни только JSON: {ok:boolean,issues:string[],fix:string}. Считай ошибкой выдуманную статью, неверное правило, слишком однозначный вывод без фактов, повторяющуюся подсказку в вариантах или вариант ответа, который заметно длиннее/детальнее остальных и поэтому выдаёт правильный ответ. Для mcq сравни длину и структуру всех вариантов. Для case проверь наличие конкретного клиента и хотя бы одного содержательного документа, соответствующего фабуле и уровню студента; документ не должен содержать готовый ответ."},{role:"user",content:"Последние вопросы студента: "+JSON.stringify(recent)+"\nСгенерированное задание: "+JSON.stringify(item)}],500);
         const a=parseModelJson(audit);
         if(item.type==="mcq"&&Array.isArray(item.answers)&&item.answers.length===4){
