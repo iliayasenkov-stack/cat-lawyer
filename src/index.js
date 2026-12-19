@@ -398,6 +398,23 @@ async function api(r,e){
       if(u){try{await e.DB.prepare("CREATE TABLE IF NOT EXISTS learn_plans (user_id TEXT PRIMARY KEY,plan_json TEXT NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();await e.DB.prepare("INSERT INTO learn_plans(user_id,plan_json) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET plan_json=excluded.plan_json,updated_at=CURRENT_TIMESTAMP").bind(u.id,JSON.stringify(plan)).run()}catch(err){console.error("Learn plan save failed",err)}}
       return json({plan});
     }
+    if(p==="/api/learn/speak"&&r.method==="POST"){
+      if(limited(r,"learn-speak:"+requestIP(r),12,60000))return json({error:"Кот слишком часто говорит. Подожди немного."},429);
+      try{
+        const b=await r.json(),text=String(b.text||"").trim().slice(0,1800),personality=["hard","medium","classic"].includes(b.personality)?b.personality:"classic";
+        if(text.length<2)return json({error:"Нет текста для озвучивания."},400);
+        const emotion=personality==="hard"?"angry":personality==="medium"?"happy":"calm";
+        const pitch=personality==="hard"?3:personality==="medium"?2:0,speed=personality==="hard"?1.08:personality==="medium"?1.02:.96;
+        const out=await e.ai.run("minimax/speech-2.8-turbo",{format:"mp3",pitch,speed,text,voice_id:"cartoon_pig",volume:1,emotion,language_boost:"Russian"});
+        const audioUrl=String(out?.audio||out?.result?.audio||"").trim();
+        if(!audioUrl)return json({error:"Сервис голоса не вернул аудиофайл."},502);
+        const parsedUrl=new URL(audioUrl);
+        if(parsedUrl.protocol!=="https:"||!(/\.r2\.dev$/.test(parsedUrl.hostname)||parsedUrl.hostname==="examples.aig.cloudflare.com"))return json({error:"Сервис вернул недопустимый адрес аудио."},502);
+        const audioResponse=await fetch(parsedUrl.toString());
+        if(!audioResponse.ok)throw new Error("Generated audio download failed: "+audioResponse.status);
+        return new Response(audioResponse.body,{status:200,headers:{"Content-Type":"audio/mpeg","Cache-Control":"no-store","X-Cat-Voice":"minimax-cartoon-pig"}});
+      }catch(err){console.error("Cat Lawyer MiniMax TTS unavailable",err);return json({error:"Голосовой движок временно недоступен. Использую голос устройства."},503)}
+    }
     if(p==="/api/learn/transcribe"&&r.method==="POST"){
       if(limited(r,"learn-transcribe:"+requestIP(r),8,60000))return json({error:"Слишком много голосовых запросов. Подожди минуту."},429);
       try{
