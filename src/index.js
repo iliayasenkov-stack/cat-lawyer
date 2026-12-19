@@ -56,9 +56,29 @@ function tokenFrom(r){
   if(!p)return null;
   try{return decodeURIComponent(p.slice(11))}catch{return null}
 }
+const mirroredUsers=new Set();
 async function userFor(r,e){
-  const t=tokenFrom(r); if(!t)return null;
-  return await e.DB.prepare("SELECT u.id,u.name,u.email FROM cl_auth_sessions s JOIN cl_auth_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?").bind(await digest(t),Math.floor(Date.now()/1000)).first();
+  const t=tokenFrom(r);if(!t)return null;
+  const u=await e.DB.prepare("SELECT u.id,u.name,u.email FROM cl_auth_sessions s JOIN cl_auth_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?").bind(await digest(t),Math.floor(Date.now()/1000)).first();
+  if(!u)return null;
+  if(!mirroredUsers.has(u.id)){
+    const legacy=await e.DB.prepare("SELECT id FROM users WHERE lower(email)=lower(?)").bind(u.email).first();
+    if(legacy&&legacy.id!==u.id){
+      await e.DB.batch([
+        e.DB.prepare("UPDATE cl_auth_sessions SET user_id=? WHERE user_id=?").bind(legacy.id,u.id),
+        e.DB.prepare("UPDATE conversations SET user_id=? WHERE user_id=?").bind(legacy.id,u.id),
+        e.DB.prepare("UPDATE learn_progress SET user_id=? WHERE user_id=?").bind(legacy.id,u.id),
+        e.DB.prepare("UPDATE learn_plans SET user_id=? WHERE user_id=?").bind(legacy.id,u.id),
+        e.DB.prepare("UPDATE learn_profiles SET user_id=? WHERE user_id=?").bind(legacy.id,u.id),
+        e.DB.prepare("UPDATE cl_auth_users SET id=? WHERE id=?").bind(legacy.id,u.id)
+      ]);
+      u.id=legacy.id;
+    }else if(!legacy){
+      await e.DB.prepare("INSERT OR IGNORE INTO users(id,name,email,password_hash,password_salt,created_at,plan) SELECT id,name,email,password_hash,password_salt,created_at,plan FROM cl_auth_users WHERE id=?").bind(u.id).run();
+    }
+    mirroredUsers.add(u.id);
+  }
+  return u;
 }
 async function session(e,id){
   const now=Math.floor(Date.now()/1000);
@@ -742,7 +762,7 @@ export default {async fetch(request,env){
     if(env.DB){
       try{
         const authPath=/^\/api\/auth\/(register|login|me|logout)$/.test(url.pathname);
-        if(authPath) await ensureAuthSchemaOnce(env.DB); else await ensureSchemaOnce(env.DB);
+        if(authPath){await ensureAuthSchemaOnce(env.DB);await ensureSchemaOnce(env.DB);}else await ensureSchemaOnce(env.DB);
       }catch(err){
         console.error("Cat Lawyer schema error",err);
         const origin=request.headers.get("Origin")||"";
