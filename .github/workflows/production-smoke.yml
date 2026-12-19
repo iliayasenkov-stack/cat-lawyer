@@ -93,9 +93,9 @@ jobs:
           assert.equal(exercise.audit?.ok, true, 'Generated lesson must pass the legal content audit');
           assert.ok(Array.isArray(exercise.answers) && exercise.answers.length === 4);
           assert.ok(Number.isInteger(exercise.correct) && exercise.correct >= 0 && exercise.correct < 4);
-          const wordCounts = exercise.answers.map(x => x.trim().split(/\\s+/).length);
+          const wordCounts = exercise.answers.map(x => x.trim().split(/\s+/).length);
           assert.equal(new Set(wordCounts).size, 1, 'All MCQ options must have exactly the same word count');
-          const charCounts = exercise.answers.map(x => x.replace(/\\s/g, '').length);
+          const charCounts = exercise.answers.map(x => x.replace(/\s/g, '').length);
           assert.ok(Math.max(...charCounts) / Math.min(...charCounts) <= 1.15, 'MCQ option lengths must be within 15%');
           console.log(JSON.stringify({ health: h, chatAI: data.ai, replyLength: data.reply.length, tutorSteps: lesson.steps.length, lessonAudit: exercise.audit.ok, lessonWords: wordCounts[0] }, null, 2));
           NODE
