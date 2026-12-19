@@ -405,7 +405,7 @@ async function api(r,e){
         if(text.length<2)return json({error:"Нет текста для озвучивания."},400);
         const emotion=personality==="hard"?"angry":personality==="medium"?"happy":"calm";
         const pitch=personality==="hard"?3:personality==="medium"?2:0,speed=personality==="hard"?1.08:personality==="medium"?1.02:.96;
-        const out=await e.ai.run("minimax/speech-2.8-turbo",{format:"mp3",pitch,speed,text,voice_id:personality==="hard"?"Russian_Bad-temperedBoy":personality==="medium"?"Russian_AttractiveGuy":"Russian_ReliableMan",volume:1,emotion,language_boost:"Russian"});
+        const voice_id=personality==="hard"?"Russian_Bad-temperedBoy":personality==="medium"?"Russian_AttractiveGuy":"Russian_ReliableMan";let out;try{out=await e.ai.run("minimax/speech-2.8-turbo",{format:"mp3",pitch,speed,text,voice_id,volume:1,emotion,language_boost:"Russian"})}catch(firstVoiceError){out=await e.ai.run("minimax/speech-2.8-turbo",{format:"mp3",pitch,speed,text,voice_id,volume:1,emotion})}
         const audioUrl=String(out?.audio||out?.result?.audio||"").trim();
         if(!audioUrl)return json({error:"Сервис голоса не вернул аудиофайл."},502);
         const parsedUrl=new URL(audioUrl);
