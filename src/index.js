@@ -94,10 +94,10 @@ function validateAiReply(question,reply){
   const consumerReturn=/(вернуть|возврат|обмен).*(товар|покуп|магазин)|((товар|покуп|магазин).*(вернуть|возврат|обмен))/.test(q);
   if(consumerReturn && /(?:вернуть|возврат|обмен)[^\n]{0,160}7\s*дн|7\s*дн[^\n]{0,160}(?:вернуть|возврат|обмен)/.test(r))return false;
   if(consumerReturn){
-    if(/(?:вернуть|возврат|обмен)[^\\n]{0,160}7\\s*дн|7\\s*дн[^\\n]{0,160}(?:вернуть|возврат|обмен)/.test(r))return false;
+    if(/(?:вернуть|возврат|обмен)[^\n]{0,160}7\s*дн|7\s*дн[^\n]{0,160}(?:вернуть|возврат|обмен)/.test(r))return false;
     const ordinaryQuality=/исправн|надлежащего качества/.test(r);
-    if(ordinaryQuality && (!/14\\s*дн|четырнадцат\\w*\\s+дн/.test(r) || !/обмен/.test(r) || !/(не был[аио]? в употреблении|не использовал[аои]?сь|товарн\\w* вид)/.test(r) || !/(аналогичн\\w* товар|подходящ\\w* товар)/.test(r)))return false;
-    if(/исправн\\w* товар[\\s\\S]{0,100}(?:нельзя вернуть|не подлежит возврату)/.test(r))return false;
+    if(ordinaryQuality && (!/14\s*дн|четырнадцат\w*\s+дн/.test(r) || !/обмен/.test(r) || !/(не был[аио]? в употреблении|не использовал[аои]?сь|товарн\w* вид)/.test(r) || !/(аналогичн\w* товар|подходящ\w* товар)/.test(r)))return false;
+    if(/исправн\w* товар[\s\S]{0,100}(?:нельзя вернуть|не подлежит возврату)/.test(r))return false;
   }
   if(/федеральн(?:ый|ого) закон[^\n]{0,100}329-фз/.test(r))return false;
   if(/8-800-100-100-8/.test(r))return false;
@@ -406,7 +406,7 @@ async function api(r,e){
         if(text.length<2)return json({error:"Нет текста для озвучивания."},400);
         const emotion=personality==="hard"?"angry":personality==="medium"?"happy":"calm";
         const pitch=personality==="hard"?3:personality==="medium"?2:0,speed=personality==="hard"?1.08:personality==="medium"?1.02:.96;
-        const out=await e.ai.run("minimax/speech-2.8-turbo",{format:"mp3",pitch,speed,text,voice_id:"cartoon_pig",volume:1,emotion,language_boost:"Russian"});
+        const out=await e.ai.run("minimax/speech-2.8-turbo",{format:"mp3",pitch,speed,text,voice_id:personality==="hard"?"Russian_Bad-temperedBoy":personality==="medium"?"Russian_AttractiveGuy":"Russian_ReliableMan",volume:1,emotion,language_boost:"Russian"});
         const audioUrl=String(out?.audio||out?.result?.audio||"").trim();
         if(!audioUrl)return json({error:"Сервис голоса не вернул аудиофайл."},502);
         const parsedUrl=new URL(audioUrl);
