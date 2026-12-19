@@ -37,6 +37,7 @@ jobs:
           });
           assert.equal(chat.status, 200);
           const data = await chat.json();
+          assert.equal(data.ai, true, 'Workers AI must answer; fallback is not a passing smoke test');
           assert.equal(typeof data.reply, 'string');
           assert.ok(data.reply.length > 40);
           assert.match(data.reply, /[А-Яа-яЁё]/);
