@@ -55,7 +55,6 @@ jobs:
           try {
           const chat = await safeFetch(base + '/api/chat', {
             method: 'POST',
-            headers: { 'content-type': 'application/json' },
             headers: { 'content-type': 'application/json', cookie },
             body: JSON.stringify({ message: 'Купил вчера в обычном магазине исправную куртку, не носил, фабричные ярлыки сохранены. Хочу обменять на другой размер, но продавец отказывает только потому, что куртка исправна. Какие у меня права по статье 25 Закона о защите прав потребителей?' })
           });
@@ -82,7 +81,7 @@ jobs:
           assert.equal(progress.completed, 2);
           assert.equal(progress.score, 85);
           assert.equal(progress.state.smokeTest, true);
-          assert.ok(data.reply.includes('14 дней') || data.reply.includes('14 календарных дней'), 'Must state the 14-day exchange period');
+          assert.match(data.reply.toLowerCase(), /(?:14|четырнадцат\w*)\s*(?:календарн\w*\s*)?дн/, 'Must state the 14-day exchange period');
           assert.match(data.reply.toLowerCase(), /обмен/);
           assert.match(data.reply.toLowerCase(), /употреблен|товарн.{0,12}вид|ярлык/);
           const tutor = await safeFetch(base + '/api/learn/tutor', {
@@ -138,7 +137,7 @@ jobs:
           console.log(JSON.stringify({ health: h, chatAI: data.ai, historySaved: data.historySaved, progressSaved: progress.completed, tutorAI: lesson.ai, tutorSteps: lesson.steps.length, lessonAudit: exercise.audit.ok, lessonWords: wordCounts[0] }, null, 2));
           } finally {
             const deleted = await safeFetch(base + '/api/auth/delete', { method: 'POST', headers: { cookie } }).catch(() => null);
-            if (!deleted || !deleted.ok) console.error('Temporary smoke-test account cleanup failed');
+            assert.ok(deleted && deleted.ok, 'Temporary smoke-test account must be deleted');
           }
           NODE
         env:
