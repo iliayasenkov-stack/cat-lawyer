@@ -330,10 +330,12 @@ function recordLessonScore(score){
 let progressWriteQueue=Promise.resolve();
 function persistProgress(){
  if(!serverReady)return progressWriteQueue;
+ const owner=activeLearningOwner;
  const completed=learningPercent();
  const score=xp?Math.min(100,Math.round((xp/200)*100)):0;
  const payload=JSON.stringify({completed,score,lessonNo,xp,state:{...state,started:Boolean(state.started),subjects:[...selected],calResults},plan});
  progressWriteQueue=progressWriteQueue.catch(()=>{}).then(async()=>{
+  if(!serverReady||!owner||owner!==activeLearningOwner)return;
   const r=await fetch('/api/learn/progress',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:payload});
   if(!r.ok)throw new Error('Не удалось сохранить учебный прогресс: '+r.status);
  }).catch(()=>{});
