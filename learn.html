@@ -293,7 +293,6 @@ async function restoreProgress(){
    saveLocal();
   }catch(e){}
 }
-}
 function progress(n){$('bar').style.width=n+'%';$('counter').textContent=n+'%'}
 function learningPercent(){return Math.min(100,Math.round((lessonNo/100)*100))}
 function recordLessonScore(score){
