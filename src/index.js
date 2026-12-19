@@ -460,13 +460,13 @@ async function api(r,e){
               {role:"system",content:"Ты независимый второй проверяющий юридических учебных объяснений по праву РФ. Не переписывай ответ и не добавляй правовые факты. Проверь только конкретные статьи, сроки, исключения и юридические последствия. Если в ответе нет конкретных правовых утверждений, риск низкий. Если видишь вероятную ошибку или не можешь уверенно подтвердить конкретное правило, верни risk='check' и коротко укажи, что именно нужно сверить. Иначе risk='ok'. Верни только JSON {risk:'ok'|'check',note:string}."},
               {role:"user",content:"Вопрос студента: "+question+"\nОбъяснение первой модели: "+explanation+"\nПример: "+example}
             ],
-            max_tokens:220,temperature:0.1
+            max_tokens:600,temperature:0.1,reasoning_effort:"low"
           });
           const review=await Promise.race([reviewPromise,new Promise(resolve=>setTimeout(()=>resolve(null),6500))]);
           const reviewText=String(review?.response||review?.result?.response||review?.choices?.[0]?.message?.content||review?.result?.choices?.[0]?.message?.content||"").trim();
           const ri=reviewText.indexOf("{"),rj=reviewText.lastIndexOf("}");
           if(ri>=0&&rj>ri){
-            try{const verdict=JSON.parse(reviewText.slice(ri,rj+1));if(verdict.risk==="check")reviewWarning=String(verdict.note||"Некоторые правовые детали стоит дополнительно сверить с текстом закона.").slice(0,400);modelReview="gpt-oss-20b"}catch{}
+            try{const verdict=JSON.parse(reviewText.slice(ri,rj+1));if(verdict.risk==="check")reviewWarning="Вторая модель отметила правовые детали, которые стоит сверить с действующей редакцией закона.";modelReview="gpt-oss-20b"}catch{}
           }else if(reviewText.length>10)modelReview="gpt-oss-20b-checked";
         }catch(reviewErr){console.warn("Second legal review model unavailable; keeping Qwen tutor output",reviewErr)}
         const topic=String(lesson.title||lesson.question||question||"правовую тему").slice(0,160),fallback="Давай разберём тему «"+topic+"». Сначала выделим главное понятие и выясним, какие условия должны быть выполнены. Затем сопоставим их с фактами ситуации и сформулируем юридический вывод. Если условие не выполнено, правовое последствие может быть другим.";
