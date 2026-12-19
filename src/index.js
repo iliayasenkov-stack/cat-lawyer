@@ -457,7 +457,7 @@ async function api(r,e){
         if(!plan.sources.length)plan.sources=[{name:"Официальный интернет-портал правовой информации",url:"https://pravo.gov.ru/",why:"официальный источник опубликованных правовых актов"}];
       }catch(err){
         console.error("Learn plan generation failed",err);
-        plan={summary:"Базовый адаптивный маршрут",days:subjects.slice(0,5).map((s,n)=>({day:n+1,focus:s,lessons:[{subject:s,title:"Теория и ключевые понятия",type:"mcq",skill:"понимание нормы",difficulty:"средняя"},{subject:s,title:"Практический кейс",type:"case",skill:"квалификация ситуации",difficulty:"средняя"},{subject:s,title:"Ответ своими словами",type:"free",skill:"юридическая формулировка",difficulty:"средняя"}]})),sources:[{name:"Официальный интернет-портал правовой информации",url:"https://pravo.gov.ru/",why:"официальный источник опубликованных правовых актов и текстов с изменениями"}]};
+        plan={summary:"Базовый адаптивный маршрут",days:Array.from({length:5},(_,n)=>{const s=subjects[n%subjects.length];return{day:n+1,focus:s,lessons:[{subject:s,title:"Теория и ключевые понятия",type:"mcq",skill:"понимание нормы",difficulty:"средняя"},{subject:s,title:"Практический кейс",type:"case",skill:"квалификация ситуации",difficulty:"средняя"},{subject:s,title:"Ответ своими словами",type:"free",skill:"юридическая формулировка",difficulty:"средняя"}]}}),sources:[{name:"Официальный интернет-портал правовой информации",url:"https://pravo.gov.ru/",why:"официальный источник опубликованных правовых актов и текстов с изменениями"}]};
       }
       plan.sourceCheck=sourceStatus;
       plan.generatedAt=new Date().toISOString();
