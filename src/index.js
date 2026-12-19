@@ -250,7 +250,7 @@ async function api(r,e){
       const m=String((await r.json()).message||"").trim();if(!m||m.length>5000)return json({error:"Сообщение пустое или слишком длинное."},400);
       let reply,aiAvailable=true;
       try{
-        reply=await aiText(e,[{role:"system",content:"Ты Cat Lawyer — юридический информационный помощник по действующему законодательству Российской Федерации на дату запроса. Главный приоритет — юридическая точность, а не уверенный тон. Не выдумывай статьи, сроки, судебную практику или факты. Различай товар надлежащего качества, недостаток товара и дистанционную покупку. Если фактов недостаточно — задай до трёх уточняющих вопросов. Не называй конкретную статью, если не уверен в её номере и содержании. Отвечай естественно и по-русски. Если данных достаточно, используй разделы: Коротко; Что может быть нарушено; Что делать; Куда обращаться; Что подготовить; Важно. В конце добавь дисклеймер о том, что ответ носит информационно-консультационный характер и не заменяет квалифицированного юриста."},{role:"user",content:m}],420);
+        reply=await aiText(e,[{role:"system",content:"Ты Cat Lawyer — понятный юридический помощник по законодательству РФ. Объясняй так, будто разговариваешь с человеком, который впервые столкнулся с законом. Пиши простыми короткими предложениями, без канцелярита, сложных оборотов и перегруженных списков. Если используешь юридический термин, сразу в скобках объясни его обычными словами. Сначала дай ответ в 1–3 простых предложениях: что происходит и что это значит для человека. Затем разделы: «Что это значит», «Что делать по шагам», «Что понадобится». Не показывай внутренние обозначения, коды, JSON, технические символы или необъяснённые сокращения. Не используй Markdown-таблицы. Не выдумывай статьи, сроки, судебную практику или факты. Различай товар надлежащего качества, недостаток товара и дистанционную покупку. Если фактов недостаточно — задай до трёх конкретных вопросов и пока не делай категоричный вывод. Статью называй только если уверен в её номере и содержании; рядом кратко объясни её смысл простыми словами. Пиши только по-русски. В конце коротко укажи, что ответ информационный и не заменяет консультацию квалифицированного юриста."},{role:"user",content:m}],420);
         if(!validateAiReply(m,reply))throw new Error("AI response failed legal safety validation");
       }catch(aiErr){
         console.error("Cat Lawyer Workers AI unavailable, using safe fallback",aiErr);
@@ -369,6 +369,21 @@ async function api(r,e){
       plan.generatedAt=new Date().toISOString();
       if(u){try{await e.DB.prepare("CREATE TABLE IF NOT EXISTS learn_plans (user_id TEXT PRIMARY KEY,plan_json TEXT NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();await e.DB.prepare("INSERT INTO learn_plans(user_id,plan_json) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET plan_json=excluded.plan_json,updated_at=CURRENT_TIMESTAMP").bind(u.id,JSON.stringify(plan)).run()}catch(err){console.error("Learn plan save failed",err)}}
       return json({plan});
+    }
+    if(p==="/api/learn/tutor"&&r.method==="POST"){
+      if(limited(r,"learn-tutor:"+requestIP(r),20,60000))return json({error:"Кот устал отвечать так быстро. Подожди немного."},429);
+      const b=await r.json(),question=String(b.question||"").slice(0,2500),lesson=b.lesson&&typeof b.lesson==="object"?b.lesson:{},profile=b.profile&&typeof b.profile==="object"?b.profile:{};
+      if(!question&&!lesson.question)return json({error:"Сначала задай коту вопрос."},400);
+      const prompt="Ты Кот-юрист, терпеливый преподаватель права. Объясни тему простым разговорным русским языком ученику с таким профилем: "+JSON.stringify(profile)+". Текущий урок: "+JSON.stringify(lesson).slice(0,5000)+". Вопрос ученика: "+question+". Не перегружай терминами; каждый необходимый термин сразу объясняй. Дай короткое объяснение, один бытовой пример и 3-5 шагов схемы. Не выдумывай статьи и нормы. Верни только JSON: {speech:string,explanation:string,example:string,steps:[{title:string,detail:string}]}.";
+      try{
+        const raw=await aiText(e,[{role:"system",content:"Ты доброжелательный преподаватель. Только простой русский язык и валидный JSON без markdown."},{role:"user",content:prompt}],700);
+        const parsed=JSON.parse(String(raw).replace(/^\s*```json\s*/i,"").replace(/\s*```\s*$/,""));
+        const steps=Array.isArray(parsed.steps)?parsed.steps.slice(0,5).map(x=>({title:String(x.title||"Шаг").slice(0,80),detail:String(x.detail||"").slice(0,220)})):[];
+        return json({speech:String(parsed.speech||parsed.explanation||"Давай разберём это по шагам."),explanation:String(parsed.explanation||"").slice(0,1800),example:String(parsed.example||"").slice(0,700),steps});
+      }catch(err){
+        console.error("Tutor explanation failed",err);
+        return json({error:"Кот сейчас не смог подготовить объяснение. Попробуй ещё раз."},503);
+      }
     }
     if(p==="/api/learn/lesson"&&r.method==="POST"){
       if(limited(r,"learn-lesson:"+requestIP(r),15,60000))return json({error:"Слишком много запросов. Подожди немного и попробуй снова."},429);
