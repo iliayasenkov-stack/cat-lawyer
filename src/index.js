@@ -141,7 +141,7 @@ function fallbackLegalReply(m){
   return "Коротко\nЯ могу разобрать ситуацию, но для точного юридического ответа нужны факты.\n\nОпиши: что произошло, когда это было, с кем возник спор и чего ты хочешь добиться. Не отправляй паспортные данные, банковские реквизиты и другие чувствительные сведения.\n\nПосле этого определим возможные права, порядок действий и подходящий способ обращения.\n\nДисклеймер: Ответ Cat Lawyer носит исключительно информационно-консультационный характер, не является юридическим заключением, не имеет юридической силы для реального обращения в государственные органы, суд, организации или иные учреждения и не заменяет помощь квалифицированного юриста. Перед реальным обращением рекомендуем проконсультироваться с юристом.";
 }
 async function ensureAuthSchema(db){
-  await db.prepare("CREATE TABLE IF NOT EXISTS cl_auth_users (id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT NOT NULL,password_salt TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,plan TEXT NOT NULL DEFAULT 'Базовый')").run();
+  await db.prepare("CREATE TABLE IF NOT EXISTS cl_auth_users (id TEXT PRIMARY KEY,name TEXT NOT NULL,email TEXT NOT NULL UNIQUE COLLATE NOCASE,password_hash TEXT NOT NULL,password_salt TEXT NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,plan TEXT NOT NULL DEFAULT 'Не выбран')").run();
   await db.prepare("CREATE TABLE IF NOT EXISTS cl_auth_sessions (token_hash TEXT PRIMARY KEY,user_id TEXT NOT NULL,expires_at INTEGER NOT NULL,created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)").run();
   const info=async t=>(await db.prepare("PRAGMA table_info("+t+")").all()).results||[];
   const add=async(t,n,d)=>{if(!(await info(t)).some(x=>x.name===n))await db.prepare("ALTER TABLE "+t+" ADD COLUMN "+n+" "+d).run()};
@@ -150,7 +150,8 @@ async function ensureAuthSchema(db){
   await add("cl_auth_users","password_hash","TEXT DEFAULT ''");
   await add("cl_auth_users","password_salt","TEXT DEFAULT ''");
   await add("cl_auth_users","created_at","TEXT DEFAULT ''");
-  await add("cl_auth_users","plan","TEXT DEFAULT 'Базовый'");
+  await add("cl_auth_users","plan","TEXT DEFAULT 'Не выбран'");
+  await db.prepare("UPDATE cl_auth_users SET plan='Не выбран' WHERE plan IS NULL OR plan='' OR plan='Базовый'").run();
   await add("cl_auth_sessions","token_hash","TEXT DEFAULT ''");
   await add("cl_auth_sessions","user_id","TEXT DEFAULT ''");
   await add("cl_auth_sessions","expires_at","INTEGER DEFAULT 0");
@@ -230,7 +231,7 @@ async function api(r,e){
         salt=b64u(crypto.getRandomValues(new Uint8Array(16)));
         hash=await passHash(pw,salt);
         id=crypto.randomUUID();
-        await e.DB.prepare("INSERT INTO cl_auth_users(id,name,email,password_hash,password_salt,plan) VALUES(?,?,?,?,?,?)").bind(id,name,email,hash,salt,"Базовый").run();
+        await e.DB.prepare("INSERT INTO cl_auth_users(id,name,email,password_hash,password_salt,plan) VALUES(?,?,?,?,?,?)").bind(id,name,email,hash,salt,"Не выбран").run();
       } catch(err) {
         console.error("Cat Lawyer registration insert error",err);
         const msg=String(err?.message||"");
@@ -278,8 +279,8 @@ async function api(r,e){
     if(p==="/api/plan"&&r.method==="POST"){
       const u=await userFor(r,e);if(!u)return json({error:"Требуется вход."},401);
       const plan=String((await r.json()).plan||"").trim();
-      if(plan!=="Базовый")return json({error:"Платные тарифы пока нельзя активировать: подключение и подтверждение оплаты ещё не настроены."},409);
-      await e.DB.prepare("UPDATE cl_auth_users SET plan=? WHERE id=?").bind(plan,u.id).run();return json({plan});
+      if(!["Базовый","Расширенный","Максимальный"].includes(plan))return json({error:"Неизвестный тариф."},400);
+      return json({error:"Оплата пока не подключена. Тариф не активирован, списаний нет."},409);
     }
     if(p==="/api/reviews"&&r.method==="GET"){
       const {results=[]}=await e.DB.prepare("SELECT id,name,text,rating,created_at FROM reviews WHERE approved=1 ORDER BY created_at DESC LIMIT 50").all();return json({items:results});
