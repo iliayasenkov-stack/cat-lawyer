@@ -57,6 +57,7 @@ jobs:
           });
           assert.equal(tutor.status, 200, 'The AI tutor endpoint must respond successfully');
           const lesson = await tutor.json();
+          assert.equal(lesson.ai, true, 'Tutor response must come from Workers AI');
           assert.equal(typeof lesson.speech, 'string');
           assert.ok(lesson.speech.length > 20);
           assert.equal(typeof lesson.explanation, 'string');
