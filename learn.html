@@ -761,12 +761,12 @@ async function tutorSay(text){
  const msg=String(text||window.__catLastSpeech||$('speech')?.textContent||'').trim();if(!msg)return;
  $('tutorStatus').textContent='Кот готовит голос…';
  try{
-  let blob=window.__catTtsText===msg?window.__catTtsBlob:null;
+  const cacheKey=selectedPersonality()+'|'+msg;let blob=window.__catTtsKey===cacheKey?window.__catTtsBlob:null;
   if(!blob){
    const r=await fetch('/api/learn/speak',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',body:JSON.stringify({text:msg,personality:selectedPersonality()})});
    if(!r.ok){let d={};try{d=await r.json()}catch{}throw new Error(d.error||'Голосовой движок недоступен')}
    blob=await r.blob();if(!blob.size)throw new Error('Пустой аудиофайл');
-   window.__catTtsText=msg;window.__catTtsBlob=blob;
+   window.__catTtsKey=cacheKey;window.__catTtsBlob=blob;
   }
   if(window.__catAudio){window.__catAudio.pause();if(window.__catAudioUrl)URL.revokeObjectURL(window.__catAudioUrl)}
   window.__catAudioUrl=URL.createObjectURL(blob);const audio=new Audio(window.__catAudioUrl);window.__catAudio=audio;
