@@ -22,7 +22,7 @@ const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,"-")
 const unb64u=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
 const digest=async s=>hex(await crypto.subtle.digest("SHA-256",enc.encode(s)));
 function parseModelJson(raw){
-  const text=String(raw||"").trim().replace(/^\\s*```(?:json)?\\s*/i,"").replace(/\\s*```\\s*$/,"");
+  const text=String(raw||"").trim().replace(/^\s*\x60{3}(?:json)?\s*/i,"").replace(/\s*\x60{3}\s*$/,"");
   const start=text.indexOf("{"),end=text.lastIndexOf("}");
   if(start<0||end<=start)throw new Error("AI returned invalid JSON");
   const value=JSON.parse(text.slice(start,end+1));
