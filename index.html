@@ -49,7 +49,7 @@ async function sendMessage(){
   const u=document.createElement('div');u.className='msg user';u.textContent=v;homeMessages.appendChild(u);
   const a=document.createElement('div');a.className='msg bot';a.textContent='Анализирую ситуацию…';homeMessages.appendChild(a);homeMessages.scrollTop=homeMessages.scrollHeight;homeQuestion.value='';
   try{
-    const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),20000);let r;try{r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',signal:controller.signal,body:JSON.stringify({message:v})})}finally{clearTimeout(timeout)}
+    const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),28000);let r;try{r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',signal:controller.signal,body:JSON.stringify({message:v})})}finally{clearTimeout(timeout)}
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(d.error||'Не удалось получить ответ.');
     a.innerHTML=homeFormat(d.reply||'Не удалось сформировать ответ.');
