@@ -754,7 +754,7 @@ function finish(ok,feedback,analysis){
  const a=analysis||{};
  const score=Number.isFinite(Number(a.score))?Math.max(0,Math.min(100,Number(a.score))):(ok?100:0);
  recordLessonScore(score);
- xp+=Math.max(4,Math.round(score/10));
+ if(!a.noCredit)xp+=Math.max(4,Math.round(score/10));
  save();
  const strengths=Array.isArray(a.strengths)?a.strengths.slice(0,4):[];
  const weaknesses=Array.isArray(a.weaknesses)?a.weaknesses.slice(0,4):[];
@@ -788,7 +788,7 @@ async function checkText(){
  const repeated=/(.)\1{5,}/u.test(letters)||/(.{1,3})\1{4,}/u.test(letters);
  if(t.length<30){cat('strict','Раскрой мысль подробнее. Покажи факты, правовое основание и вывод.');return}
  if(letters.length>=20&&(uniq/Math.max(1,letters.length)<0.12||repeated)){
-   const fake={score:0,correct:false,feedback:'Ответ не содержит распознаваемого юридического рассуждения.',strengths:[],weaknesses:['Нужно сформулировать собственную правовую позицию, а не набор повторяющихся символов.'],reasoning:'AI не должен засчитывать бессмысленный набор букв как частично правильный ответ. Для баллов нужно показать связь между фактами, правовым правилом и выводом.',missing:['Факты','Правовое основание','Юридический вывод'],nextSkill:'Сформулируй ответ своими словами.'};
+   const fake={score:0,correct:false,noCredit:true,feedback:'Ответ не содержит распознаваемого юридического рассуждения. Учебные баллы за него не начисляются.',strengths:[],weaknesses:['Нужно сформулировать собственную правовую позицию, а не набор повторяющихся символов.'],reasoning:'AI не должен засчитывать бессмысленный набор букв как частично правильный ответ. Для баллов нужно показать связь между фактами, правовым правилом и выводом.',missing:['Факты','Правовое основание','Юридический вывод'],nextSkill:'Сформулируй ответ своими словами.'};
    finish(false,fake.feedback,fake);return;
  }
  const n=$('next');n.disabled=true;n.textContent='AI анализирует ответ…';
