@@ -403,7 +403,10 @@ async function api(r,e){
         if(!(file instanceof File)||!file.size)return json({error:"Запись не получена. Разреши доступ к микрофону и попробуй ещё раз."},400);
         if(file.size>8*1024*1024)return json({error:"Запись слишком длинная. Ограничение — 8 МБ."},413);
         const bytes=new Uint8Array(await file.arrayBuffer());
-        const result=await e.ai.run("@cf/openai/whisper-large-v3-turbo",{audio:[...bytes],task:"transcribe",language:"russian",initial_prompt:"Русская речь об обучении и праве РФ. Термины: исковая давность, исковое заявление, субъект, объект, состав правонарушения, юридический факт."});
+        let binary="";
+        for(let i=0;i<bytes.length;i+=8192)binary+=String.fromCharCode(...bytes.subarray(i,i+8192));
+        const audioBase64=btoa(binary);
+        const result=await e.ai.run("@cf/openai/whisper-large-v3-turbo",{audio:audioBase64,task:"transcribe",language:"ru",initial_prompt:"Русская речь об обучении и праве РФ. Термины: исковая давность, исковое заявление, субъект, объект, состав правонарушения, юридический факт."});
         const textValue=String(result?.text||result?.transcription_info?.text||result?.result?.text||"").trim();
         if(!textValue)return json({error:"Не удалось разобрать запись. Скажи фразу ещё раз чуть медленнее."},422);
         return json({text:textValue,ai:true});
