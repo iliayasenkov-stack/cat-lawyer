@@ -269,22 +269,27 @@ async function api(r,e){
        await ensureSchemaOnce(e.DB);
       const b=await r.json(),name=String(b.name||"").trim().slice(0,80),email=String(b.email||"").trim().toLowerCase(),pw=String(b.password||"");
       if(name.length<2||email.length>254||!/^\S+@\S+\.\S+$/.test(email)||pw.length<10||pw.length>128)return json({error:"Укажите имя, корректную почту и пароль от 10 до 128 символов."},400);
-      let salt,hash,id;
-      try {
-        salt=b64u(crypto.getRandomValues(new Uint8Array(16)));
-        hash=await passHash(pw,salt,210000);
+       let salt,hash,id;
+       try{
+         salt=b64u(crypto.getRandomValues(new Uint8Array(16)));
+         hash=await passHash(pw,salt,210000);
+       }catch(err){
+         console.error("Cat Lawyer password hashing failed",err);
+         return json({error:"Не удалось безопасно подготовить пароль. Попробуйте ещё раз."},500);
+       }
+       try{
          const legacy=await e.DB.prepare("SELECT id FROM users WHERE lower(email)=lower(?)").bind(email).first();
          id=legacy?.id||crypto.randomUUID();
          await e.DB.batch([
            e.DB.prepare("INSERT INTO cl_auth_users(id,name,email,password_hash,password_salt,plan,password_iterations) VALUES(?,?,?,?,?,?,?)").bind(id,name,email,hash,salt,"Не выбран",210000),
            e.DB.prepare("INSERT INTO users(id,name,email,password_hash,password_salt,plan) VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,email=excluded.email,password_hash=excluded.password_hash,password_salt=excluded.password_salt").bind(id,name,email,hash,salt,"Не выбран")
          ]);
-      } catch(err) {
-        console.error("Cat Lawyer registration insert error",err);
-        const msg=String(err?.message||"");
-        if(/unique|constraint/i.test(msg))return json({error:"Аккаунт с такой почтой уже существует."},409);
-        return json({error:"Не удалось создать аккаунт. Проверьте подключение базы данных и попробуйте ещё раз."},500);
-      }
+       }catch(err){
+         console.error("Cat Lawyer registration insert error",err);
+         const msg=String(err?.message||"");
+         if(/unique|constraint/i.test(msg))return json({error:"Аккаунт с такой почтой уже существует."},409);
+         return json({error:"Не удалось сохранить аккаунт в базе данных. Попробуйте ещё раз."},500);
+       }
       try {
         const cookie=await session(e,id);
         return json({user:{id,name,email}},201,{"Set-Cookie":cookie});
