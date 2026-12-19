@@ -68,7 +68,36 @@ jobs:
           assert.ok(Array.isArray(lesson.steps) && lesson.steps.length >= 1);
           assert.match(lesson.speech, /[А-Яа-яЁё]/);
           assert.doesNotMatch(lesson.speech, /(?:Ð[\\x80-\\xBF]|Ñ[\\x80-\\xBF]|â€|�)/);
-          console.log(JSON.stringify({ health: h, chatAI: data.ai, replyLength: data.reply.length, tutorSteps: lesson.steps.length, replyPreview: data.reply.slice(0, 300) }, null, 2));
+          const generatedResponse = await safeFetch(base + '/api/learn/lesson', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              subject: 'Гражданское право',
+              skill: 'Определение юридически значимых фактов',
+              difficulty: 'средняя',
+              type: 'mcq',
+              profile: { type: 'СПО', course: 2, level: 'средний' },
+              recentQuestions: [],
+              diagnostics: [],
+              lessonNo: 1
+            })
+          });
+          assert.equal(generatedResponse.status, 200, 'AI lesson generation must return successfully');
+          const generatedData = await generatedResponse.json();
+          const exercise = generatedData.lesson;
+          assert.equal(exercise.type, 'mcq');
+          assert.equal(typeof exercise.question, 'string');
+          assert.ok(exercise.question.length > 20);
+          assert.equal(typeof exercise.explanation, 'string');
+          assert.ok(exercise.explanation.length > 20);
+          assert.equal(exercise.audit?.ok, true, 'Generated lesson must pass the legal content audit');
+          assert.ok(Array.isArray(exercise.answers) && exercise.answers.length === 4);
+          assert.ok(Number.isInteger(exercise.correct) && exercise.correct >= 0 && exercise.correct < 4);
+          const wordCounts = exercise.answers.map(x => x.trim().split(/\\s+/).length);
+          assert.equal(new Set(wordCounts).size, 1, 'All MCQ options must have exactly the same word count');
+          const charCounts = exercise.answers.map(x => x.replace(/\\s/g, '').length);
+          assert.ok(Math.max(...charCounts) / Math.min(...charCounts) <= 1.15, 'MCQ option lengths must be within 15%');
+          console.log(JSON.stringify({ health: h, chatAI: data.ai, replyLength: data.reply.length, tutorSteps: lesson.steps.length, lessonAudit: exercise.audit.ok, lessonWords: wordCounts[0] }, null, 2));
           NODE
         env:
           BASE_URL: https://cat-lawyer.pages.dev
