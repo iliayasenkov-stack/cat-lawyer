@@ -42,7 +42,27 @@ jobs:
           assert.ok(data.reply.length > 40);
           assert.match(data.reply, /[А-Яа-яЁё]/);
           assert.doesNotMatch(data.reply, /(?:Ð[\x80-\xBF]|Ñ[\x80-\xBF]|â€|�)/);
-          console.log(JSON.stringify({ health: h, chatAI: data.ai, replyLength: data.reply.length, replyPreview: data.reply.slice(0, 300) }, null, 2));
+          const tutor = await fetch(base + '/api/learn/tutor', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              question: 'Объясни простыми словами, что такое исковая давность.',
+              lesson: { title: 'Исковая давность' },
+              profile: { type: 'СПО', course: 2 }
+            })
+          });
+          assert.equal(tutor.status, 200, 'The AI tutor endpoint must respond successfully');
+          const lesson = await tutor.json();
+          assert.equal(typeof lesson.speech, 'string');
+          assert.ok(lesson.speech.length > 20);
+          assert.equal(typeof lesson.explanation, 'string');
+          assert.ok(lesson.explanation.length > 20);
+          assert.equal(typeof lesson.example, 'string');
+          assert.ok(lesson.example.length > 10);
+          assert.ok(Array.isArray(lesson.steps) && lesson.steps.length >= 1);
+          assert.match(lesson.speech, /[А-Яа-яЁё]/);
+          assert.doesNotMatch(lesson.speech, /(?:Ð[\\x80-\\xBF]|Ñ[\\x80-\\xBF]|â€|�)/);
+          console.log(JSON.stringify({ health: h, chatAI: data.ai, replyLength: data.reply.length, tutorSteps: lesson.steps.length, replyPreview: data.reply.slice(0, 300) }, null, 2));
           NODE
         env:
           BASE_URL: https://cat-lawyer.pages.dev
