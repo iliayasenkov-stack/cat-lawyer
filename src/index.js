@@ -57,10 +57,10 @@ async function adminCookie(env){
 async function aiText(e,messages,max_tokens=420){
   if(!e.ai)throw new Error("AI binding missing");
   const models=[
-    "@cf/meta/llama-3.1-8b-instruct-fast",
+    "@cf/zai-org/glm-4.7-flash",
     "@cf/google/gemma-4-26b-a4b-it",
     "@cf/qwen/qwen3.8-27b",
-    "@cf/zai-org/glm-5.3"
+    "@cf/google/gemma-4-26b-a4b-it"
   ];
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),18000);
@@ -74,7 +74,7 @@ async function aiText(e,messages,max_tokens=420){
       ]){
         try{
           const out=await e.ai.run(model,input);
-          const response=typeof out==="string"?out:(out?.response||out?.result?.response||"");
+          const response=typeof out==="string"?out:(out?.response||out?.result?.response||out?.choices?.[0]?.message?.content||out?.result?.choices?.[0]?.message?.content||out?.output_text||out?.result?.output_text||"");
           if(response&&String(response).trim())return String(response).trim();
           lastErr=new Error(model+" returned an empty response");
         }catch(err){lastErr=err}
