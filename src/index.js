@@ -1,17 +1,22 @@
 // Cat Lawyer production API
-const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{"Cache-Control":"no-store",...headers}});
+const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin",...headers}});
 const enc=new TextEncoder();
 const rate=new Map();
-let schemaPromise=null;
+let rateOps=0,schemaPromise=null;
 
 function limited(request,key,limit=20,windowMs=60000){
-  const now=Date.now(),v=rate.get(key)||{n:0,t:now};
+  const now=Date.now();
+  if((++rateOps&127)===0){
+    for(const [k,v] of rate)if(now-v.t>Math.max(v.w||60000,60000)*2)rate.delete(k);
+    while(rate.size>10000)rate.delete(rate.keys().next().value);
+  }
+  const v=rate.get(key)||{n:0,t:now,w:windowMs};
   if(now-v.t>windowMs){v.n=0;v.t=now}
-  v.n++;
-  rate.set(key,v);
+  v.w=windowMs;v.n++;rate.set(key,v);
   return v.n>limit;
 }
 function requestIP(request){return request.headers.get("CF-Connecting-IP")||"unknown"}
+function safeEqual(a,b){const x=String(a),y=String(b);let diff=x.length^y.length;for(let i=0;i<Math.max(x.length,y.length);i++)diff|=(x.charCodeAt(i)||0)^(y.charCodeAt(i)||0);return diff===0}
 const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
 const b64u=b=>btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 const unb64u=s=>Uint8Array.from(atob(s.replace(/-/g,"+").replace(/_/g,"/")),c=>c.charCodeAt(0));
@@ -22,15 +27,18 @@ async function passHash(p,s){
 }
 function tokenFrom(r){
   const p=(r.headers.get("Cookie")||"").split(";").map(x=>x.trim()).find(x=>x.startsWith("cl_session="));
-  return p?decodeURIComponent(p.slice(11)):null;
+  if(!p)return null;
+  try{return decodeURIComponent(p.slice(11))}catch{return null}
 }
 async function userFor(r,e){
   const t=tokenFrom(r); if(!t)return null;
   return await e.DB.prepare("SELECT u.id,u.name,u.email FROM cl_auth_sessions s JOIN cl_auth_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?").bind(await digest(t),Math.floor(Date.now()/1000)).first();
 }
 async function session(e,id){
+  const now=Math.floor(Date.now()/1000);
+  await e.DB.prepare("DELETE FROM cl_auth_sessions WHERE expires_at<=?").bind(now).run();
   const t=b64u(crypto.getRandomValues(new Uint8Array(32)));
-  await e.DB.prepare("INSERT INTO cl_auth_sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").bind(await digest(t),id,Math.floor(Date.now()/1000)+1209600).run();
+  await e.DB.prepare("INSERT INTO cl_auth_sessions(token_hash,user_id,expires_at) VALUES(?,?,?)").bind(await digest(t),id,now+1209600).run();
   return "cl_session="+encodeURIComponent(t)+"; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=1209600";
 }
 function clearCookie(name="cl_session"){return name+"=; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=0"}
@@ -40,15 +48,15 @@ async function adminAuth(request,env){
   if(m&&env.ADMIN_PASSWORD){
     const raw=decodeURIComponent(m[1]),parts=raw.split(".");
     if(parts.length===2){
-      const ts=Number(parts[0]);
-      if(Number.isFinite(ts)&&Date.now()-ts<86400000){
+      const ts=Number(parts[0]),now=Date.now();
+      if(Number.isFinite(ts)&&ts<=now+60000&&now-ts<86400000){
         const sig=await digest(ts+"."+env.ADMIN_PASSWORD);
-        if(sig===parts[1])return true;
+        if(safeEqual(sig,parts[1]))return true;
       }
     }
   }
   const key=request.headers.get("X-Admin-Key")||"";
-  return !!env.ADMIN_KEY&&key===env.ADMIN_KEY;
+  return !!env.ADMIN_KEY&&safeEqual(key,env.ADMIN_KEY);
 }
 async function adminCookie(env){
   const ts=Date.now().toString();
@@ -180,6 +188,8 @@ async function ensureSchema(db){
 }
 async function api(r,e){
   const url=new URL(r.url),p=url.pathname;
+  const contentLength=Number(r.headers.get("Content-Length")||0),maxBody=p==="/api/learn/transcribe"?9*1024*1024:1024*1024;
+  if(contentLength>maxBody)return json({error:"Запрос слишком большой."},413);
   if(p==="/api/health"&&r.method==="GET"){
     return json({ok:true,db:!!e.DB,ai:!!e.ai});
   }
@@ -211,13 +221,17 @@ async function api(r,e){
     }
     if(p==="/api/auth/login"&&r.method==="POST"){
       if(limited(r,"login:"+requestIP(r),10,60000))return json({error:"Слишком много попыток входа. Попробуйте через минуту."},429);
-      const b=await r.json(),email=String(b.email||"").trim().toLowerCase(),pw=String(b.password||""),u=await e.DB.prepare("SELECT * FROM cl_auth_users WHERE email=?").bind(email).first();
-      if(!u||!u.password_salt||await passHash(pw,u.password_salt)!==u.password_hash)return json({error:"Неверная почта или пароль."},401);
+      const b=await r.json(),email=String(b.email||"").trim().toLowerCase(),pw=String(b.password||"");
+      if(email.length>254||pw.length<10||pw.length>128)return json({error:"Неверная почта или пароль."},401);
+      const u=await e.DB.prepare("SELECT * FROM cl_auth_users WHERE email=?").bind(email).first();
+      if(!u||!u.password_salt||!safeEqual(await passHash(pw,u.password_salt),u.password_hash))return json({error:"Неверная почта или пароль."},401);
       return json({user:{id:u.id,name:u.name,email:u.email}},200,{"Set-Cookie":await session(e,u.id)});
     }
     if(p==="/api/auth/delete"&&r.method==="POST"){
       const u=await userFor(r,e);if(!u)return json({error:"Требуется вход."},401);
-      await e.DB.batch([e.DB.prepare("DELETE FROM cl_auth_sessions WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM conversations WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM learn_progress WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM cl_auth_users WHERE id=?").bind(u.id)]);
+      await e.DB.prepare("CREATE TABLE IF NOT EXISTS learn_plans (user_id TEXT PRIMARY KEY,plan_json TEXT NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+      await e.DB.prepare("CREATE TABLE IF NOT EXISTS learn_profiles (user_id TEXT PRIMARY KEY,profile_json TEXT NOT NULL,updated_at TEXT DEFAULT CURRENT_TIMESTAMP)").run();
+      await e.DB.batch([e.DB.prepare("DELETE FROM cl_auth_sessions WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM conversations WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM learn_progress WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM learn_plans WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM learn_profiles WHERE user_id=?").bind(u.id),e.DB.prepare("DELETE FROM cl_auth_users WHERE id=?").bind(u.id)]);
       return json({ok:true},200,{"Set-Cookie":clearCookie()});
     }
     if(p==="/api/auth/logout"&&r.method==="POST"){
@@ -239,6 +253,7 @@ async function api(r,e){
       const {results=[]}=await e.DB.prepare("SELECT id,name,text,rating,created_at FROM reviews WHERE approved=1 ORDER BY created_at DESC LIMIT 50").all();return json({items:results});
     }
     if(p==="/api/reviews"&&r.method==="POST"){
+      if(limited(r,"reviews:"+requestIP(r),5,3600000))return json({error:"Слишком много отзывов. Попробуйте позже."},429);
       const b=await r.json(),u=await userFor(r,e),name=String(b.name||u?.name||"Пользователь Cat Lawyer").trim().slice(0,80),text=String(b.text||"").trim(),rating=Math.max(1,Math.min(5,Number(b.rating)||5));
       if(text.length<3||text.length>1000)return json({error:"Отзыв должен содержать от 3 до 1000 символов."},400);
       const id=crypto.randomUUID();await e.DB.prepare("INSERT INTO reviews(id,name,text,rating,approved) VALUES(?,?,?,?,0)").bind(id,name||"Пользователь Cat Lawyer",text,rating).run();return json({id,pending:true},201);
@@ -305,11 +320,11 @@ async function api(r,e){
         analysis=JSON.parse(String(raw).split(String.fromCharCode(96)).join('').replace(/^json\s*/i,'').trim());
         analysis.score=Math.max(0,Math.min(100,Number(analysis.score)||0));
         if(!analysis.criterionScores||typeof analysis.criterionScores!=="object")analysis.criterionScores={};
-        for(const k of ["facts","qualification","norm","reasoning","evidence","conclusion"])analysis.criterionScores[k]=Math.max(0,Math.min(5,Number(analysis.criterionScores[k])||0));
+        for(const k of ["facts","qualification","norm","reasoning","evidence","caution"])analysis.criterionScores[k]=Math.max(0,Math.min(5,Number(analysis.criterionScores[k])||0));
         for(const k of ["weaknesses","strengths","skills","missing"])if(!Array.isArray(analysis[k]))analysis[k]=[];
         analysis.feedback=String(analysis.feedback||"").slice(0,1200);
       }catch(err){
-        analysis={score:0,correct:false,level:"не оценён",criterionScores:{facts:0,qualification:0,norm:0,reasoning:0,evidence:0,conclusion:0},strengths:[],weaknesses:["AI-анализ временно недоступен: баллы не присваиваются без проверки содержания."],skills:[question],feedback:"Ответ сохранён, но автоматический разбор сейчас недоступен. Баллы за этот ответ не начислены.",nextFocus:"Повторить проверку ответа позже.",missing:[]};
+        analysis={score:0,correct:false,level:"не оценён",criterionScores:{facts:0,qualification:0,norm:0,reasoning:0,evidence:0,caution:0},strengths:[],weaknesses:["AI-анализ временно недоступен: баллы не присваиваются без проверки содержания."],skills:[question],feedback:"Ответ сохранён, но автоматический разбор сейчас недоступен. Баллы за этот ответ не начислены.",nextFocus:"Повторить проверку ответа позже.",missing:[]};
       }
       return json({analysis});
     }
@@ -424,13 +439,6 @@ async function api(r,e){
         return json({error:"Распознавание голоса временно недоступно. Можно написать вопрос текстом."},503);
       }
     }
-    if(p==="/api/learn/transcribe"&&r.method==="POST"){
-      if(limited(r,"learn-transcribe:"+requestIP(r),8,60000))return json({error:"Слишком много голосовых запросов. Подожди немного."},429);
-      try{const form=await r.formData(),file=form.get("audio");if(!file||typeof file.arrayBuffer!=="function")return json({error:"Не удалось получить аудиозапись."},400);if(file.size>2*1024*1024)return json({error:"Запись слишком длинная. Запиши вопрос короче, до 30 секунд."},413);
-        const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
-        const out=await e.ai.run("@cf/openai/whisper-large-v3-turbo",{audio:btoa(binary),task:"transcribe",language:"ru"});const transcript=String(out?.text||out?.transcription_info?.text||out?.result?.text||"").trim();if(!transcript)return json({error:"Не удалось разобрать речь. Попробуй сказать чуть медленнее."},422);return json({text:transcript,ai:true});
-      }catch(err){console.error("Cat Lawyer speech recognition failed",err);return json({error:"Распознавание голоса временно недоступно. Можно написать вопрос текстом."},503)}
-    }
     if(p==="/api/learn/tutor"&&r.method==="POST"){
       if(limited(r,"learn-tutor:"+requestIP(r),20,60000))return json({error:"Кот устал отвечать так быстро. Подожди немного."},429);
       const b=await r.json(),question=String(b.question||"").slice(0,2500),lesson=b.lesson&&typeof b.lesson==="object"?b.lesson:{},profile=b.profile&&typeof b.profile==="object"?b.profile:{};
@@ -530,13 +538,14 @@ async function api(r,e){
     if(p==="/api/learn/progress"&&r.method==="GET"){
       const u=await userFor(r,e);if(!u)return json({error:"Требуется вход."},401);
       const row=await e.DB.prepare("SELECT completed,score,lesson_no,xp,state_json,plan_json,updated_at FROM learn_progress WHERE user_id=?").bind(u.id).first();
+      const parseStored=(value)=>{if(!value)return null;try{return JSON.parse(value)}catch(err){console.error("Corrupt saved learning state",err);return null}};
       return json({
         completed:row?.completed||0,
         score:row?.score||0,
         lessonNo:row?.lesson_no||0,
         xp:row?.xp||0,
-        state:row?.state_json?JSON.parse(row.state_json):null,
-        plan:row?.plan_json?JSON.parse(row.plan_json):null,
+        state:parseStored(row?.state_json),
+        plan:parseStored(row?.plan_json),
         updatedAt:row?.updated_at||null
       });
     }
@@ -580,6 +589,7 @@ async function api(r,e){
     return json({error:"Не найдено."},404);
   }catch(err){
     console.error("Cat Lawyer API error",err);
+    if(err instanceof SyntaxError)return json({error:"Некорректный формат запроса. Проверь отправленные данные."},400);
     if(String(err?.message||"").includes("AI"))return json({error:"Не удалось получить ответ от AI. Попробуйте ещё раз."},502);
     return json({error:"Временная ошибка сервера. Попробуйте ещё раз через несколько секунд."},500);
   }
@@ -587,7 +597,8 @@ async function api(r,e){
 export default {async fetch(request,env){
   const url=new URL(request.url);
   if(url.pathname.startsWith("/api/")){
-    if(url.pathname==="/api/health"&&request.method==="GET")return new Response(JSON.stringify({ok:true,db:!!env.DB,ai:!!env.ai}),{headers:{"content-type":"application/json"}});
+    if(url.pathname==="/api/health"&&request.method==="GET")return new Response(JSON.stringify({ok:true,db:!!env.DB,ai:!!env.ai}),{headers:{"content-type":"application/json","cache-control":"no-store","x-content-type-options":"nosniff"}});
+    if(request.method==="OPTIONS")return new Response(null,{status:204,headers:{"Access-Control-Allow-Origin":"https://cat-lawyer.pages.dev","Access-Control-Allow-Credentials":"true","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Content-Type,X-Admin-Key","Vary":"Origin"}});
     if(env.DB){
       try{
         const authPath=/^\/api\/auth\/(register|login|me|logout)$/.test(url.pathname);
@@ -603,7 +614,6 @@ export default {async fetch(request,env){
     const origin=request.headers.get("Origin")||"";
     const ok=origin==="https://cat-lawyer.pages.dev"||/^https:\/\/[a-z0-9-]+\.cat-lawyer\.pages\.dev$/.test(origin);
     const headers={"Access-Control-Allow-Origin":ok?origin:"https://cat-lawyer.pages.dev","Access-Control-Allow-Credentials":"true","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Access-Control-Allow-Headers":"Content-Type,X-Admin-Key","Vary":"Origin"};
-    if(request.method==="OPTIONS")return new Response(null,{status:204,headers});
     const response=await api(request,env),out=new Headers(response.headers);for(const [k,v] of Object.entries(headers))out.set(k,v);
     return new Response(response.body,{status:response.status,headers:out});
   }
