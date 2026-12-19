@@ -165,6 +165,8 @@ async function ensureSchema(db){
   await add("conversations","created_at","TEXT DEFAULT ''");
   await add("conversations","conversation_id","TEXT");
   await db.prepare("UPDATE conversations SET conversation_id=id WHERE conversation_id IS NULL OR conversation_id=''").run();
+  try{const authTables=await tableInfo("cl_auth_users");if(authTables.length)await db.prepare("UPDATE conversations SET user_id=(SELECT a.id FROM cl_auth_users a JOIN users u ON lower(a.email)=lower(u.email) WHERE u.id=conversations.user_id LIMIT 1) WHERE EXISTS(SELECT 1 FROM cl_auth_users a JOIN users u ON lower(a.email)=lower(u.email) WHERE u.id=conversations.user_id)").run()}catch(err){console.error("Legacy history migration skipped",err)}
+
   await safeIndex("CREATE INDEX IF NOT EXISTS conversations_user_created_idx ON conversations(user_id,created_at DESC,id DESC)");
   await safeIndex("CREATE INDEX IF NOT EXISTS conversations_thread_idx ON conversations(user_id,conversation_id,created_at ASC,id ASC)");
 
@@ -415,57 +417,29 @@ async function api(r,e){
         return json({error:"Распознавание голоса временно недоступно. Можно написать вопрос текстом."},503);
       }
     }
+    if(p==="/api/learn/transcribe"&&r.method==="POST"){
+      if(limited(r,"learn-transcribe:"+requestIP(r),8,60000))return json({error:"Слишком много голосовых запросов. Подожди немного."},429);
+      try{const form=await r.formData(),file=form.get("audio");if(!file||typeof file.arrayBuffer!=="function")return json({error:"Не удалось получить аудиозапись."},400);if(file.size>2*1024*1024)return json({error:"Запись слишком длинная. Запиши вопрос короче, до 30 секунд."},413);
+        const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,i+0x8000));
+        const out=await e.ai.run("@cf/openai/whisper-large-v3-turbo",{audio:btoa(binary),task:"transcribe",language:"russian"});const transcript=String(out?.text||out?.transcription_info?.text||out?.result?.text||"").trim();if(!transcript)return json({error:"Не удалось разобрать речь. Попробуй сказать чуть медленнее."},422);return json({text:transcript,ai:true});
+      }catch(err){console.error("Cat Lawyer speech recognition failed",err);return json({error:"Распознавание голоса временно недоступно. Можно написать вопрос текстом."},503)}
+    }
     if(p==="/api/learn/tutor"&&r.method==="POST"){
       if(limited(r,"learn-tutor:"+requestIP(r),20,60000))return json({error:"Кот устал отвечать так быстро. Подожди немного."},429);
       const b=await r.json(),question=String(b.question||"").slice(0,2500),lesson=b.lesson&&typeof b.lesson==="object"?b.lesson:{},profile=b.profile&&typeof b.profile==="object"?b.profile:{};
-      if(!question&&!lesson.question)return json({error:"Сначала задай коту вопрос."},400);
-      const style=String(profile.catStyle||"classic");
-      const stylePrompt=style==="hard"?"Манера кота: дерзкий комедийный преподаватель. Может громко и резко подшучивать, использовать мягкие шуточные подколы вроде «юридический соня» или «ну ты и валенок», но не унижать, не угрожать и не переходить на личные качества.":"";
-      const styleMedium=style==="medium"?"Манера кота: энергичный, строгий, иногда повышает голос и говорит эмоционально, но никогда не оскорбляет ученика.":"";
-      const prompt="Ты Кот-юрист, преподаватель права РФ. Объясни ученику тему простым разговорным русским языком. Профиль: "+JSON.stringify(profile)+". "+stylePrompt+styleMedium+" Текущий урок: "+JSON.stringify(lesson).slice(0,5000)+". Вопрос ученика: "+question+". Не перегружай терминами; каждый необходимый термин сразу объясняй. Дай содержательное объяснение не короче 3 предложений, один бытовой пример и 3-5 коротких шагов. Не выдумывай статьи и нормы. Не пиши JSON, markdown-заголовки, служебные слова и названия форматов. Верни строго обычный русский текст в формате: ОБЪЯСНЕНИЕ: ...\nПРИМЕР: ...\nШАГИ: ...";
+      const personality=["hard","medium","classic"].includes(profile.personality)?profile.personality:"classic";if(!question&&!lesson.question)return json({error:"Сначала задай коту вопрос."},400);
+      const style=personality==="hard"?"Дерзкий комедийный преподаватель: резко реагируй на ошибки, иногда пиши короткие реплики ЗАГЛАВНЫМИ, используй лёгкие подколы («ну ты и устроил юридический цирк», «соберись, адвокат дивана»). Не унижай личность, без угроз, травли, мата и оскорблений по личным признакам.":personality==="medium"?"Энергичный преподаватель: иногда эмоционально восклицай и используй короткие реплики ЗАГЛАВНЫМИ, но без прямых оскорблений.":"Спокойный доброжелательный преподаватель, без крика и подколов.";
+      const prompt="Ты Кот-юрист, преподаватель права РФ. "+style+" Объясни простым разговорным русским языком ученику с профилем "+JSON.stringify(profile)+". Урок: "+JSON.stringify(lesson).slice(0,5000)+". Вопрос: "+question+". Каждый термин сразу объясняй. Дай объяснение минимум из 3 предложений, бытовой пример и 3-5 шагов. Не выдумывай нормы. Верни только JSON с непустыми полями {speech,explanation,example,steps:[{title,detail}]}. speech — минимум 2 полных предложения.";
       try{
-        let raw=await aiText(e,[{role:"system",content:"Ты сильный преподаватель-методист. Пиши полноценное объяснение на русском, без JSON и без англоязычных служебных слов."},{role:"user",content:prompt}],900);
-        let plain=String(raw||"").replace(/^\s*```[^\n]*\n?/,"").replace(/\n?```\s*$/,"").trim();
-        let parsed=null;
-        const js=plain.indexOf("{"),je=plain.lastIndexOf("}");
-        if(js>=0&&je>js){try{parsed=JSON.parse(plain.slice(js,je+1))}catch{}}
-        let speech=String(parsed?.speech||parsed?.explanation||"").trim();
-        let explanation=String(parsed?.explanation||"").trim();
-        let example=String(parsed?.example||"").trim();
-        let steps=Array.isArray(parsed?.steps)?parsed.steps:[];
-        if(!speech){
-          const m=plain.match(/ОБЪЯСНЕНИЕs*:s*([sS]*?)(?=ПРИМЕРs*:|ШАГИs*:|$)/i);
-          const ex=m?.[1]?.trim()||plain;
-          const exm=plain.match(/ПРИМЕРs*:s*([sS]*?)(?=ШАГИs*:|$)/i);
-          const sm=plain.match(/ШАГИs*:s*([sS]*)$/i);
-          explanation=ex;speech=ex;example=exm?.[1]?.trim()||"Представь похожую ситуацию из жизни и попробуй применить к ней это правило.";
-          steps=(sm?.[1]||"").split(/\n|\d+[.)]/).map(x=>x.trim()).filter(Boolean).slice(0,5).map((detail,i)=>({title:"Шаг "+(i+1),detail}));
-        }
-        if(speech.length<35||explanation.length<35){
-          const base=String(lesson.explanation||lesson.context||lesson.question||"").trim();
-          const topic=String(lesson.title||lesson.question||question||"текущую тему").trim();
-          if(base.length>=35){
-            explanation=base;
-            speech="Смотри, разберём тему «"+topic+"». "+base+" Сначала пойми правило, затем найди факты и только после этого делай вывод.";
-          }else{
-            const short=String(question||lesson.question||"").trim();
-            explanation="Чтобы разобраться, сначала выдели факты ситуации. Затем определи, какие юридические отношения возникли, найди подходящее правило и проверь, какие условия должны быть выполнены. В конце свяжи правило с фактами и сформулируй вывод. Не начинай с заучивания номера статьи — сначала пойми смысл нормы.";
-            speech="Давай спокойно разберём вопрос: "+short+". "+explanation;
-          }
-        }
-        if(!example||example.length<12)example="Например, возьми обычную жизненную ситуацию, выдели в ней важные факты и проверь, какое правовое правило к ним подходит.";
-        if(!Array.isArray(steps)||!steps.length)steps=[
-          {title:"Факты",detail:"Выдели, что произошло и кто участвовал."},
-          {title:"Правило",detail:"Определи, какая норма регулирует эту ситуацию."},
-          {title:"Условия",detail:"Проверь, выполнены ли все условия применения нормы."},
-          {title:"Вывод",detail:"Объясни результат простыми словами."}
-        ];
-        steps=steps.slice(0,5).map((x,i)=>({title:String(x?.title||("Шаг "+(i+1))).slice(0,80),detail:String(x?.detail||"").slice(0,240)}));
-        return json({speech:speech.slice(0,1800),explanation:explanation.slice(0,1800),example:example.slice(0,700),steps,ai:true,model:"multi-model"});
-      }catch(err){
-        console.error("Tutor explanation failed",err);
-        return json({error:"Кот не смог подготовить объяснение. Попробуй ещё раз или задай вопрос текстом."},503);
-      }
+        const raw=await aiText(e,[{role:"system",content:"Ты точный преподаватель. Только валидный JSON на русском. Все поля непустые."},{role:"user",content:prompt}],850);
+        const clean=String(raw||"").trim().replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,"");const a=clean.indexOf("{"),z=clean.lastIndexOf("}");let p=null;if(a>=0&&z>a){try{p=JSON.parse(clean.slice(a,z+1))}catch{}}
+        const strings=p&&typeof p==="object"?Object.values(p).filter(x=>typeof x==="string").map(x=>x.trim()).filter(x=>x.length>20):[];const pick=(...xs)=>xs.map(x=>String(x||"").trim()).find(x=>x.length>20)||"";
+        let explanation=pick(p?.explanation,p?.teaching,p?.answer,p?.text,strings.join("\n")),speech=pick(p?.speech,p?.say,p?.voice,p?.dialogue,explanation),example=pick(p?.example,p?.analogy,p?.illustration),steps=Array.isArray(p?.steps)?p.steps:[];
+        if(!speech||!explanation){const retry=await aiText(e,[{role:"system",content:"Верни только JSON с непустыми speech и explanation, каждое минимум 2-3 связных предложения."},{role:"user",content:"Объясни простыми словами: "+question+". Контекст: "+JSON.stringify(lesson).slice(0,2000)+". Стиль: "+style+" Формат {speech,explanation,example,steps:[{title,detail}]}."}],700);const rt=String(retry||"").trim().replace(/^\s*```(?:json)?\s*/i,"").replace(/\s*```\s*$/,""),i=rt.indexOf("{"),j=rt.lastIndexOf("}");if(i>=0&&j>i){try{const p2=JSON.parse(rt.slice(i,j+1));speech=pick(speech,p2.speech,p2.say,p2.voice,p2.explanation);explanation=pick(explanation,p2.explanation,p2.answer,p2.speech);example=pick(example,p2.example);if(Array.isArray(p2.steps)&&p2.steps.length)steps=p2.steps}catch{}}if(!speech&&retry&&retry.length>30&&!retry.trim().startsWith("{"))speech=retry.trim().slice(0,1200);if(!explanation&&speech)explanation=speech}
+        const topic=String(lesson.title||lesson.question||question||"правовую тему").slice(0,160),fallback="Давай разберём тему «"+topic+"». Сначала выделим главное понятие и выясним, какие условия должны быть выполнены. Затем сопоставим их с фактами ситуации и сформулируем юридический вывод. Если условие не выполнено, правовое последствие может быть другим.";
+        if(!explanation)explanation=fallback;if(!speech)speech="Сейчас спокойно разложим всё по полочкам. Главное — понять правило, проверить его условия и применить их к фактам. "+explanation.slice(0,500);if(!example)example="Представь похожую бытовую ситуацию: сначала проверь факты, затем найди правило и проверь все условия.";if(!Array.isArray(steps)||!steps.length)steps=[{title:"Факты",detail:"Отдели то, что точно произошло, от предположений."},{title:"Правило",detail:"Определи норму и проверь условия её применения."},{title:"Вывод",detail:"Свяжи факты с правилом и объясни результат."}];
+        steps=steps.slice(0,5).map(x=>({title:String(x?.title||"Шаг").slice(0,80),detail:String(x?.detail||"").slice(0,240)}));return json({speech:speech.slice(0,1800),explanation:explanation.slice(0,2400),example:example.slice(0,800),steps,ai:true,personality});
+      }catch(err){console.error("Tutor explanation failed",err);const topic=String(lesson.title||lesson.question||question||"тему").slice(0,160),text="Давай разберём «"+topic+"». Сначала установим факты, затем определим подходящее правовое правило и проверим условия его применения. После этого сформулируем вывод простыми словами.";return json({speech:text,explanation:text,example:"Возьми похожую бытовую ситуацию и проверь, выполняются ли условия правового правила.",steps:[{title:"Факты",detail:"Что произошло?"},{title:"Правило",detail:"Какая норма регулирует ситуацию?"},{title:"Вывод",detail:"Как норма применяется к фактам?"}],ai:false,fallback:true})}
     }
     if(p==="/api/learn/lesson"&&r.method==="POST"){
       if(limited(r,"learn-lesson:"+requestIP(r),15,60000))return json({error:"Слишком много запросов. Подожди немного и попробуй снова."},429);
