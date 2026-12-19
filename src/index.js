@@ -689,6 +689,27 @@ async function api(r,e){
             const cs=item.answers.map(x=>String(x||"").replace(/\s/g,"").length),cmn=Math.min(...cs),cmx=Math.max(...cs);
             if(mx===mn&&cmn>0&&cmx/cmn<=1.15)a.ok=true;
           }
+           if(!a.ok){
+             const retryRaw=await aiText(e,[
+               {role:"system",content:"Ты редактор юридических экзаменационных заданий. Исправь замечания независимого аудитора и создай полностью исправленное задание того же предмета и типа. Не спорь с замечаниями и не повторяй сомнительную правовую формулировку. Не выдумывай статьи. Для MCQ дай 4 правдоподобных варианта одинакового числа слов и длины; правильный ответ должен быть однозначным. Верни только JSON."},
+               {role:"user",content:"Тип: "+type+"; предмет: "+subject+"; навык: "+skill+"; сложность: "+difficulty+"; замечания аудитора: "+JSON.stringify(a.issues)+"; исходное задание: "+JSON.stringify(item)+"; последние вопросы, которые нельзя повторять: "+JSON.stringify(recent)}
+             ],1100);
+             const revised=parseModelJson(retryRaw);revised.type=type;revised.subject=subject;
+             if(typeof revised.question!=="string"||revised.question.trim().length<8||typeof revised.context!=="string"||revised.context.trim().length<10||typeof revised.explanation!=="string"||revised.explanation.trim().length<20)throw new Error("Retry lesson structure is incomplete");
+             if(type==="mcq"){
+               if(!Array.isArray(revised.answers)||revised.answers.length!==4||revised.answers.some(x=>typeof x!=="string"||!x.trim()))throw new Error("Retry MCQ must contain four answers");
+               const ci=Number(revised.correct);if(!Number.isInteger(ci)||ci<0||ci>3)throw new Error("Retry MCQ correct index is invalid");revised.correct=ci;
+               const words=revised.answers.map(x=>x.trim().split(/\\s+/).filter(Boolean).length),chars=revised.answers.map(x=>x.replace(/\\s/g,"").length);
+               if(new Set(words).size!==1||Math.min(...chars)<1||Math.max(...chars)/Math.min(...chars)>1.15)throw new Error("Retry MCQ options are distinguishable by length");
+             }
+             if(type==="free"&&(typeof revised.correct!=="string"||revised.correct.trim().length<20))throw new Error("Retry free-answer lesson has no expected reasoning");
+             if(type==="case"&&(!revised.client||typeof revised.client.name!=="string"||typeof revised.client.entry!=="string"||typeof revised.client.task!=="string"||!Array.isArray(revised.client.documents)||!revised.client.documents.length||revised.client.documents.some(d=>!d||typeof d.name!=="string"||typeof d.type!=="string"||typeof d.text!=="string"||d.text.trim().length<30)))throw new Error("Retry case lesson is incomplete");
+             revised.trap=typeof revised.trap==="string"&&revised.trap.trim()?revised.trap.trim().slice(0,500):"Не делай вывод по одному слову: проверь все юридически значимые факты.";
+             revised.sourceNote=typeof revised.sourceNote==="string"&&revised.sourceNote.trim()?revised.sourceNote.trim().slice(0,500):"Сверь актуальную редакцию нормы на официальном портале правовой информации.";
+             const retryAuditRaw=await independentReviewText(e,[{role:"system",content:"Проверь исправленное юридическое учебное задание как независимый строгий аудитор. Верни только JSON {ok:boolean,issues:string[]}. Оцени юридическую точность, однозначность вопроса, соответствие правильного ответа и отсутствие выдуманных норм."},{role:"user",content:"Исправленное задание: "+JSON.stringify(revised)}],600);
+             const retryAudit=parseModelJson(retryAuditRaw);if(retryAudit.ok!==true)throw new Error("Retry AI legal audit failed: "+(Array.isArray(retryAudit.issues)?retryAudit.issues.join("; "):"no approval"));
+             item=revised;a.ok=true;a.issues=[];
+           }
           if(!a.ok)throw new Error("AI legal audit failed: "+issues.join("; "));
         }
         if(item.type==="mcq"&&Array.isArray(item.answers)&&item.answers.length===4){
