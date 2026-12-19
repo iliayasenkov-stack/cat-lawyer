@@ -144,10 +144,19 @@ async function loadPlan(){
 }
 async function hist(){
   try{
-    const d=await req('/history'),items=d.items||[];
-    $('history').textContent=items.length?'Сохранено обращений: '+items.length:'Пока обращений нет.';
-    $('historyList').innerHTML=items.slice(0,6).map(x=>'<div class="history-item"><b>'+esc(x.message)+'</b><p>'+esc(x.reply)+'</p><small>'+new Date(x.created_at).toLocaleString('ru-RU')+'</small><div class="history-actions"><a class="btn light" href="/assistant.html?conversation='+encodeURIComponent(x.id)+'">Продолжить</a><a class="btn light" href="/documents.html?situation='+encodeURIComponent(x.message)+'">Документ</a></div></div>').join('');
-  }catch{$('history').textContent='Войди в аккаунт, чтобы увидеть историю.'}
+    const d=await req('/history'),items=d.items||[],groups=new Map();
+    for(const x of items){
+      const key=x.conversation_id||x.id;
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(x);
+    }
+    const threads=[...groups.entries()].map(([id,rows])=>({id,rows:rows.sort((a,b)=>a.created_at.localeCompare(b.created_at)||a.id.localeCompare(b.id))})).sort((a,b)=>b.rows[b.rows.length-1].created_at.localeCompare(a.rows[a.rows.length-1].created_at));
+    $('history').textContent=threads.length?'Сохранено консультаций: '+threads.length+' · сообщений: '+items.length:'Пока обращений нет.';
+    $('historyList').innerHTML=threads.slice(0,8).map(t=>{
+      const first=t.rows[0],last=t.rows[t.rows.length-1],title=first.message.length>130?first.message.slice(0,127)+'…':first.message;
+      return '<div class="history-item"><b>'+esc(title)+'</b><p>'+esc(last.reply.slice(0,260))+(last.reply.length>260?'…':'')+'</p><small>'+t.rows.length+' сообщ. · '+new Date(last.created_at).toLocaleString('ru-RU')+'</small><div class="history-actions"><a class="btn light" href="/assistant.html?conversation='+encodeURIComponent(t.id)+'">Продолжить</a><a class="btn light" href="/documents.html?situation='+encodeURIComponent(first.message)+'">Документ</a></div></div>';
+    }).join('');
+  }catch(e){$('history').textContent='Не удалось загрузить историю. Обнови страницу или войди в аккаунт.'}
 }
 async function me(){
   try{const d=await req('/auth/me');if(d.user){setLoggedIn(d.user);await Promise.all([hist(),loadPlan()])}else setLoggedIn(null)}
