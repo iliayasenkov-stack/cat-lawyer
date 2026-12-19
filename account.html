@@ -167,16 +167,16 @@ async function reg(){
   if(name.length<2)return showError(new Error('Введите имя (минимум 2 символа).'));
   if(!/^\S+@\S+\.\S+$/.test(email))return showError(new Error('Введите корректную электронную почту.'));
   if(pass.length<10)return showError(new Error('Пароль должен быть не короче 10 символов.'));
-  setBusy('reg',true,'Создаём…');$('status').textContent='';
-  try{const d=await req('/auth/register',{name,email,password:pass});setLoggedIn(d.user);showOk('Аккаунт создан. Добро пожаловать в Cat Lawyer!');await Promise.all([hist(),loadPlan()])}
+  setBusy('reg',true,'Создаём…');$('status').textContent='';$('pass').setAttribute('autocomplete','new-password');
+  try{const d=await req('/auth/register',{name,email,password:pass});$('pass').value='';setLoggedIn(d.user);showOk('Аккаунт создан. Добро пожаловать в Cat Lawyer!');await Promise.all([hist(),loadPlan()])}
   catch(e){showError(e)}
   finally{setBusy('reg',false)}
 }
 async function login(){
   const email=$('email').value.trim().toLowerCase(),pass=$('pass').value;
   if(!email||!pass)return showError(new Error('Введите почту и пароль.'));
-  setBusy('login',true,'Входим…');$('status').textContent='';
-  try{const d=await req('/auth/login',{email,password:pass});setLoggedIn(d.user);showOk('С возвращением, '+d.user.name+'!');await Promise.all([hist(),loadPlan()])}
+  setBusy('login',true,'Входим…');$('status').textContent='';$('pass').setAttribute('autocomplete','current-password');
+  try{const d=await req('/auth/login',{email,password:pass});$('pass').value='';setLoggedIn(d.user);showOk('С возвращением, '+d.user.name+'!');await Promise.all([hist(),loadPlan()])}
   catch(e){showError(e)}
   finally{setBusy('login',false)}
 }
