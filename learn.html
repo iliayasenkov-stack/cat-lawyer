@@ -266,8 +266,8 @@ async function restoreProgress(){
   try{
    const me=await fetch('/api/auth/me',{credentials:'same-origin'}).then(r=>r.ok?r.json():null);
    if(!me?.user)return;
-   const owner=localStorage.getItem('cl_learning_owner');
-   if(owner&&owner!==me.user.id){
+    const owner=localStorage.getItem('cl_learning_owner'),sameOwner=owner===me.user.id;
+    if(!sameOwner){
     for(const key of ['cl_onboard','cl_learning_plan','cl_xp','cl_lesson_no','cl_cat_personality'])localStorage.removeItem(key);
     state={type:'',course:'',level:'',goal:'',subjects:[],started:false,calibrated:false,lessonHistory:[]};
     plan=null;xp=0;lessonNo=0;calResults=[];selected=new Set();
@@ -280,11 +280,10 @@ async function restoreProgress(){
    const d=await r.json();
    const serverState=d.state&&typeof d.state==='object'?d.state:{};
    state={...state,...serverState};
-   if(localState.calibrated===true)state.calibrated=true;
-   if(localState.started===true)state.started=true;
-   if(Array.isArray(localState.subjects)&&localState.subjects.length)state.subjects=[...localState.subjects];
-   if(localState.aiProfile&&typeof localState.aiProfile==='object'&&!state.aiProfile)state.aiProfile=localState.aiProfile;
-   if(Array.isArray(state.subjects))selected=new Set(state.subjects);
+    if(sameOwner&&localState.calibrated===true)state.calibrated=true;
+    if(sameOwner&&localState.started===true)state.started=true;
+    if(sameOwner&&Array.isArray(localState.subjects)&&localState.subjects.length)state.subjects=[...localState.subjects];
+    if(sameOwner&&localState.aiProfile&&typeof localState.aiProfile==='object'&&!state.aiProfile)state.aiProfile=localState.aiProfile;
    if(d.plan)plan=d.plan;
    if(Number.isFinite(Number(d.lessonNo)))lessonNo=Math.max(lessonNo,Number(d.lessonNo));
    if(Number.isFinite(Number(d.xp)))xp=Math.max(xp,Number(d.xp));
