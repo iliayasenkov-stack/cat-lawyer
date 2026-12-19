@@ -595,7 +595,7 @@ async function api(r,e){
               {role:"user",content:"Вопрос: "+String(item.question||"")+"\nВарианты: "+JSON.stringify(item.answers)+"\nПравильный индекс: "+String(item.correct)}
             ],500);
             const repaired=parseModelJson(repairRaw);
-            if(Array.isArray(repaired.answers)&&repaired.answers.length===4&&repaired.answers.every(x=>typeof x==="string"&&x.trim())){item.answers=repaired.answers.map(x=>String(x).trim());optionsRepaired=true;}
+            if(Array.isArray(repaired.answers)&&repaired.answers.length===4&&repaired.answers.every(x=>typeof x==="string"&&x.trim())){item.answers=repaired.answers.map(x=>String(x).trim());const repairedCorrect=Number(repaired.correct);if(Number.isInteger(repairedCorrect)&&repairedCorrect>=0&&repairedCorrect<4)item.correct=repairedCorrect;optionsRepaired=true;}
           }
           const ls=item.answers.map(x=>String(x||"").trim().split(/\s+/).filter(Boolean).length),mn=Math.min(...ls),mx=Math.max(...ls);
           const cs=item.answers.map(x=>String(x||"").replace(/\s/g,"").length),cmn=Math.min(...cs),cmx=Math.max(...cs);
